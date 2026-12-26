@@ -31,8 +31,6 @@ App Android gratuita, sin fines comerciales, para que personas de más de 70–7
 | Clima | Open-Meteo, con la zona redondeada a 11 km | Gratis para uso no comercial |
 | Datos | Pasos y álbum solo en el teléfono. La posición (redondeada a 11 m) se consulta a Google, Wikipedia y OpenStreetMap. Los recorridos se guardan solo en el teléfono | Privacidad y costo cero |
 | Mapa | Propio, con teselas de OpenStreetMap guardadas 14 días | Sin salir de la app ni pagar; nombres de calles grandes |
-| Vehículos | Velocidad del GPS durante el paseo + aviso de actividad de Android con la app cerrada | Los pasos y las historias se pausan solos |
-| Modo bicicleta | No hay: se detecta y se pausa | Elegir modo suma un paso más, y escuchar historias pedaleando distrae |
 
 Los umbrales del clima (`nucleo/.../Clima.kt`) son un criterio prudente del proyecto, no una norma médica.
 
@@ -72,10 +70,10 @@ Prueba sugerida: 5 personas de más de 70 años, dos semanas; mirar cuántas rep
 4. **Probar en teléfonos reales:** pasos con pantalla apagada, voz, GPS y ahorro de batería.
 5. **Revisión de un profesional de la salud** de beneficios, avisos y umbrales de clima.
 
-## Próxima decisión: búsqueda web en vivo
-Las fuentes abiertas no alcanzan en muchas calles. Una búsqueda en toda la web necesita un servidor propio (la clave no puede
-ir dentro de la app) y un servicio pago que busque y resuma citando fuentes. Condiciones: mostrar siempre el enlace, no contar
-nada sin fuente, guardar lo encontrado por calle para no pagar dos veces y un tope de gasto mensual. Falta la decisión del dueño.
+## Límites decididos (26/12/2026)
+- **Solo caminar.** Sin detección de autos ni modo bicicleta (se probó en la 0.3 y se quitó).
+- **Todo gratis.** Ningún servicio pago ni contratado; por eso no hay búsqueda con IA en toda la web.
+- **Sin funciones nuevas** hasta probar la app con personas mayores.
 
-Las teselas públicas de OpenStreetMap sirven para pruebas y uso liviano; con muchos usuarios hay que pasar a otro proveedor:
+Las teselas públicas de OpenStreetMap sirven para pruebas y uso liviano; con muchos usuarios habría que buscar otra opción gratuita:
 https://operations.osmfoundation.org/policies/tiles/

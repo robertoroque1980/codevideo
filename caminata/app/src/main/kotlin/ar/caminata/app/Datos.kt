@@ -68,28 +68,16 @@ class Almacen(contexto: Context) {
     }
 
     /** Suma los pasos nuevos al día de hoy y devuelve cuántos fueron. */
-    fun registrar(total: Long, ahoraMs: Long = System.currentTimeMillis(), hoy: LocalDate = LocalDate.now(), contar: Boolean = !enVehiculo(ahoraMs)): Int =
+    fun registrar(total: Long, ahoraMs: Long = System.currentTimeMillis(), hoy: LocalDate = LocalDate.now()): Int =
         synchronized(candado) {
             val anterior = if (prefs.contains("lectura")) Lectura(prefs.getLong("lectura", 0), prefs.getLong("momento", 0)) else null
-            val nuevos = if (contar) Pasos.nuevos(anterior, Lectura(total, ahoraMs)) else 0
+            val nuevos = Pasos.nuevos(anterior, Lectura(total, ahoraMs))
             prefs.edit(commit = true) {
                 putLong("lectura", total); putLong("momento", ahoraMs)
                 if (nuevos > 0) putInt("dia_$hoy", prefs.getInt("dia_$hoy", 0) + nuevos)
             }
             nuevos
         }
-
-    /** Quita pasos ya anotados: los sacudones de los primeros segundos en un vehículo. */
-    fun restar(n: Int, hoy: LocalDate = LocalDate.now()) = synchronized(candado) {
-        prefs.edit(commit = true) { putInt("dia_$hoy", (prefs.getInt("dia_$hoy", 0) - n).coerceAtLeast(0)) }
-    }
-
-    var vehiculoDesde: Long
-        get() = prefs.getLong("vehiculo", 0)
-        set(v) = prefs.edit(commit = true) { putLong("vehiculo", v) }
-
-    /** Tras cuatro horas se supone que se perdió el aviso de bajada: mejor volver a contar. */
-    fun enVehiculo(ahoraMs: Long = System.currentTimeMillis()) = vehiculoDesde.let { it > 0 && ahoraMs - it < 4 * 60 * 60 * 1000L }
 
     fun guardar(r: Recorrido) = runCatching {
         val a = JSONArray(); r.puntos.forEach { a.put(it.lat).put(it.lon) }

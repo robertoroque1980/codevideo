@@ -31,7 +31,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(b)
         enableEdgeToEdge()
         ContadorWorker.programar(this)
-        ActividadReceiver.registrar(this)
         setContent { Tema { App() } }
     }
 }
@@ -78,7 +77,7 @@ private fun App() {
 
     val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         sinPermiso = !contexto.puedeContar()
-        if (!sinPermiso) { ActividadReceiver.registrar(contexto); PaseoService.empezar(contexto); enCamino = true }
+        if (!sinPermiso) { PaseoService.empezar(contexto); enCamino = true }
         else if (Build.VERSION.SDK_INT >= 29 && !(contexto as ComponentActivity).shouldShowRequestPermissionRationale(Manifest.permission.ACTIVITY_RECOGNITION)) {
             // Android ya no vuelve a preguntar: se abre directamente el ajuste.
             contexto.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", contexto.packageName, null)))
@@ -113,7 +112,7 @@ private fun App() {
             PantallaResumen(r, hs, Voz.hablando, Voz.disponible, { escucharTodo(hs.reversed()) }) { Voz.callar(); resumen = null }
         }
         enCamino -> PantallaCamino(
-            EnPaseo.estado, EnPaseo.lugar, EnPaseo.recorrido(), EnPaseo.enVehiculo, EnPaseo.aca, EnPaseo.deEstePaseo,
+            EnPaseo.estado, EnPaseo.lugar, EnPaseo.recorrido(), EnPaseo.aca, EnPaseo.deEstePaseo,
             alPreguntar = { PaseoService.preguntar(contexto) },
             alUbicacion = {
                 if (contexto.tiene(Manifest.permission.ACCESS_FINE_LOCATION)) contexto.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))

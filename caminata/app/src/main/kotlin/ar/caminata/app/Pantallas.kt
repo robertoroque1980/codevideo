@@ -159,13 +159,13 @@ private fun Imagen(h: Hallazgo, modifier: Modifier) {
 /** Caminata libre: la calle en la que está, y un solo botón para preguntar qué hay. */
 @Composable
 fun PantallaCamino(
-    estado: Busqueda, lugar: Lugar?, paseo: Recorrido, enVehiculo: Boolean, aca: Punto?, hallazgos: List<Hallazgo>,
+    estado: Busqueda, lugar: Lugar?, paseo: Recorrido, aca: Punto?, hallazgos: List<Hallazgo>,
     alPreguntar: () -> Unit, alUbicacion: () -> Unit, alMapa: () -> Unit, alAbrir: (Hallazgo) -> Unit, alTerminar: () -> Unit,
 ) = Column(Modifier.fillMaxSize().background(Pal.niebla)) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         // El mapa y los pasos se ven juntos, sin mover la pantalla.
         MapaPropio(aca, emptyList(), paseo.puntos, hallazgos, false, Modifier.fillMaxWidth().height(270.dp), alTocar = alMapa)
-        Row(Modifier.fillMaxWidth().background(if (enVehiculo) Pal.apagado else Pal.sol).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Pal.sol).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             T(paseo.pasos.lindo(), 52.sp, true, modifier = Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) { T("pasos", 22.sp, true); T("${paseo.minutos} min · ${distancia(paseo.metros)}", 19.sp) }
         }
@@ -175,8 +175,7 @@ fun PantallaCamino(
                 T(lugar.calle!!, 36.sp, true)
                 lugar.zonas.firstOrNull()?.let { T(it, 21.sp, color = Pal.textoSuave) }
             }
-            if (enVehiculo) T("Parece que va en un vehículo o en bicicleta. Los pasos están en pausa.", 23.sp, true)
-            else T(
+            T(
                 when (estado) {
                     Busqueda.SIN_UBICACION -> "Encienda la ubicación para que le cuente su barrio."
                     Busqueda.ESPERANDO_GPS -> "Buscando dónde está. Al aire libre es más rápido."
@@ -199,7 +198,7 @@ fun PantallaCamino(
     }
     Column(Modifier.background(Pal.blanco).navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (estado == Busqueda.SIN_UBICACION) BotonGrande("Encender ubicación", Pal.teja, alTocar = alUbicacion)
-        else BotonGrande("¿Qué hay por acá?", Pal.teja, activo = !enVehiculo && estado != Busqueda.BUSCANDO && estado != Busqueda.ESPERANDO_GPS, alTocar = alPreguntar)
+        else BotonGrande("¿Qué hay por acá?", Pal.teja, activo = estado != Busqueda.BUSCANDO && estado != Busqueda.ESPERANDO_GPS, alTocar = alPreguntar)
         TextButton(alTerminar, Modifier.fillMaxWidth().heightIn(min = 60.dp)) { T("Terminar por hoy", 22.sp, true, Pal.oliva) }
     }
 }

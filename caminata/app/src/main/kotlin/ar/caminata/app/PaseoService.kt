@@ -32,7 +32,6 @@ enum class Busqueda { SIN_UBICACION, ESPERANDO_GPS, BUSCANDO, LISTO, NADA, SIN_R
 object EnPaseo {
     var activo by mutableStateOf(false)
     var pasos by mutableIntStateOf(0)
-    var enVehiculo by mutableStateOf(false)
     var inicio by mutableLongStateOf(0L)
     var camino by mutableStateOf<List<Punto>>(emptyList())
     fun recorrido() = Recorrido(inicio, pasos, ((System.currentTimeMillis() - inicio) / 60_000).toInt(), camino)
@@ -107,9 +106,6 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
     private var ultimaHistoria: Punto? = null
     private var pendientes: List<Hallazgo> = emptyList()
     private var buscando = false
-    private var detector = DetectorVehiculo()
-    /** Pasos de los últimos segundos, por si resultan ser el arranque de un viaje. */
-    private val recientes = ArrayDeque<Pair<Long, Int>>()
 
     override fun onBind(i: Intent?) = null
 
@@ -129,8 +125,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         almacen = Almacen(this)
         historias = cargarHistorias(this)
         EnPaseo.pasos = 0; EnPaseo.lugar = null; EnPaseo.aca = null; EnPaseo.historia = null; EnPaseo.deEstePaseo = emptyList()
-        EnPaseo.enVehiculo = false; EnPaseo.camino = emptyList(); EnPaseo.inicio = System.currentTimeMillis()
-        almacen.vehiculoDesde = 0
+        EnPaseo.camino = emptyList(); EnPaseo.inicio = System.currentTimeMillis()
         EnPaseo.estado = if (ubica) Busqueda.ESPERANDO_GPS else Busqueda.SIN_UBICACION
         EnPaseo.activo = true
         bloqueo = getSystemService(PowerManager::class.java)
@@ -156,28 +151,12 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         if (!l.hasAccuracy() || l.accuracy > Explorar.PRECISION_MAXIMA) return
         val p = Punto(l.latitude, l.longitude)
         EnPaseo.aca = p
-        val antes = detector.enVehiculo
-        // Solo el GPS informa una velocidad confiable.
-        if (l.provider == LocationManager.GPS_PROVIDER || EnPaseo.camino.isEmpty())
-            detector.ubicacion(l.elapsedRealtimeNanos / 1_000_000, p, if (l.hasSpeed()) l.speed.toDouble() else null)
-        if (!antes && detector.enVehiculo) subio()
-        EnPaseo.enVehiculo = detector.enVehiculo
-        if (detector.enVehiculo) return // En viaje no se dibuja, no se busca y no se cuenta.
         if (EnPaseo.camino.lastOrNull()?.let { Explorar.metros(it, p) >= 12 } != false) {
             EnPaseo.camino += p
             if (EnPaseo.camino.size % 10 == 0) almacen.guardar(EnPaseo.recorrido())
         }
         if (Explorar.debeBuscar(ultimaBusqueda, p, l.accuracy.toDouble())) buscar(p, pedida = false)
         else contarSiCorresponde(p)
-    }
-
-    private fun subio() {
-        val desde = SystemClock.elapsedRealtime() - 30_000
-        val sacudones = recientes.filter { it.first >= desde }.sumOf { it.second }
-        almacen.restar(sacudones)
-        EnPaseo.pasos = (EnPaseo.pasos - sacudones).coerceAtLeast(0)
-        recientes.clear()
-        Voz.callar()
     }
 
     private fun buscar(p: Punto, pedida: Boolean) {
@@ -235,23 +214,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
     }
     @Deprecated("Lo invocan versiones anteriores a Android 10") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) = Unit
 
-    override fun onSensorChanged(e: SensorEvent) {
-        val total = e.values[0].toLong()
-        if (detector.enVehiculo) {
-            // Los pasos no suman, pero ayudan a saber si ya se bajó.
-            detector.pasos((total - ultimoTotal).coerceIn(0, 100).toInt())
-            EnPaseo.enVehiculo = detector.enVehiculo
-            almacen.registrar(total, contar = false)
-        } else {
-            val n = almacen.registrar(total, contar = true)
-            EnPaseo.pasos += n
-            val ahora = SystemClock.elapsedRealtime()
-            recientes.addLast(ahora to n)
-            while (recientes.isNotEmpty() && recientes.first().first < ahora - 60_000) recientes.removeFirst()
-        }
-        ultimoTotal = total
-    }
-    private var ultimoTotal = Long.MAX_VALUE
+    override fun onSensorChanged(e: SensorEvent) { EnPaseo.pasos += almacen.registrar(e.values[0].toLong()) }
     override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
 
     private fun aviso(): Notification {

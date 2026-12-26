@@ -59,20 +59,11 @@ class PantallasTest {
     }
     @Test fun mapa() { mapaDePrueba(); foto("6b-mapa") { Marco(Solapa.MAPA, {}) { PantallaMapa(recorrido.puntos.last(), listOf(recorrido), recorrido.puntos, conPunto) {} } } }
     @Test fun resumen() { mapaDePrueba(); foto("9-resumen") { PantallaResumen(recorrido, conPunto, false, true, {}, {}) } }
-    @Test fun enVehiculo() { mapaDePrueba(); foto("3b-vehiculo") { PantallaCamino(Busqueda.LISTO, olivos, recorrido, true, recorrido.puntos.last(), emptyList(), {}, {}, {}, {}, {}) } }
-    @Test fun `en vehiculo no suma y despues sigue bien`() {
-        val a = Almacen(contexto); val dia = LocalDate.of(2026, 2, 2)
-        a.registrar(1000, 1_000, dia); a.registrar(1100, 60_000, dia)
-        a.vehiculoDesde = 60_000; assertEquals(0, a.registrar(1300, 120_000, dia))
-        a.vehiculoDesde = 0; assertEquals(50, a.registrar(1350, 180_000, dia))
-        a.restar(20, dia); assertEquals(130, a.pasosPorDia()[dia])
-        a.vehiculoDesde = 1; assertFalse("aviso de bajada perdido", a.enVehiculo(5L * 60 * 60 * 1000))
-    }
     @Test fun `el recorrido se guarda en el telefono`() {
         Almacen(contexto).guardar(recorrido); assertEquals(listOf(recorrido), Almacen(contexto).recorridos())
     }
-    @Test fun camino() = mapaDePrueba().let { foto("3-camino") { PantallaCamino(Busqueda.LISTO, olivos, recorrido, false, recorrido.puntos.last(), conPunto, {}, {}, {}, {}, {}) } }
-    @Test fun caminoSinGps() = foto("8-sin-ubicacion") { PantallaCamino(Busqueda.SIN_UBICACION, null, Recorrido(0, 0, 0, emptyList()), false, null, emptyList(), {}, {}, {}, {}, {}) }
+    @Test fun camino() = mapaDePrueba().let { foto("3-camino") { PantallaCamino(Busqueda.LISTO, olivos, recorrido, recorrido.puntos.last(), conPunto, {}, {}, {}, {}, {}) } }
+    @Test fun caminoSinGps() = foto("8-sin-ubicacion") { PantallaCamino(Busqueda.SIN_UBICACION, null, Recorrido(0, 0, 0, emptyList()), null, emptyList(), {}, {}, {}, {}, {}) }
     @Test fun historia() = foto("4-historia") { PantallaHistoria(locales.first { it.id == "local:provincias" }, false, true, {}, {}, {}) }
     @Test fun album() = foto("5-album") { Marco(Solapa.ALBUM, {}) { PantallaAlbum(locales.drop(3), false, true, {}) {} } }
     @Test fun misPasos() = foto("6-pasos") { Marco(Solapa.PASOS, {}) { PantallaPasos(pasos, hoy) {} } }
