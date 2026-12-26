@@ -14,7 +14,7 @@ App Android gratuita, sin fines comerciales, para que personas de más de 70–7
 - Primero Android y zona norte. Las historias propias empiezan por Olivos; el resto lo cubren fuentes abiertas.
 
 ## Qué no es
-- No es un negocio. Sin publicidad, sin cuenta, sin descuentos en comercios.
+- No es un negocio. Sin publicidad, sin mail ni contraseña, sin descuentos en comercios.
 - No promete recuperar un órgano ni reemplaza al médico.
 - No publica historias generadas o sin confirmar.
 
@@ -30,6 +30,8 @@ App Android gratuita, sin fines comerciales, para que personas de más de 70–7
 | Meta | Promedio propio + 10 %, de 1.000 a 8.000 | 60 y 85 años no caminan igual |
 | Clima | Open-Meteo, con la zona redondeada a 11 km | Gratis para uso no comercial |
 | Datos | Pasos y álbum solo en el teléfono. La posición (redondeada a 11 m) se consulta a Google, Wikipedia y OpenStreetMap. Los recorridos se guardan solo en el teléfono | Privacidad y costo cero |
+| Registro | Optativo: nombre, edad, barrio, fecha de registro, último día de uso y versión. Firestore, plan gratuito | Saber cuántas personas la usan, con el mínimo de datos |
+| Panel | Página aparte (`registro/panel.html`) con usuario de administrador | Que nadie más pueda leer el registro |
 | Mapa | Propio, con teselas de OpenStreetMap guardadas 14 días | Sin salir de la app ni pagar; nombres de calles grandes |
 
 Los umbrales del clima (`nucleo/.../Clima.kt`) son un criterio prudente del proyecto, no una norma médica.
@@ -73,7 +75,15 @@ Prueba sugerida: 5 personas de más de 70 años, dos semanas; mirar cuántas rep
 ## Límites decididos (26/12/2026)
 - **Solo caminar.** Sin detección de autos ni modo bicicleta (se probó en la 0.3 y se quitó).
 - **Todo gratis.** Ningún servicio pago ni contratado; por eso no hay búsqueda con IA en toda la web.
-- **Sin funciones nuevas** hasta probar la app con personas mayores.
+- **Registro mínimo.** Sin pasos, recorridos, mail ni contraseña.
+- **Sin más funciones** hasta probar la app con personas mayores.
 
 Las teselas públicas de OpenStreetMap sirven para pruebas y uso liviano; con muchos usuarios habría que buscar otra opción gratuita:
 https://operations.osmfoundation.org/policies/tiles/
+
+## Conectar el registro
+1. Crear el proyecto en Firebase, plan Spark, con Firestore y Authentication (correo y contraseña).
+2. Crear el usuario administrador y poner su UID en `registro/firestore.rules`; publicar esas reglas.
+3. Completar `PROYECTO` y `CLAVE` en `Registro.kt` y en `registro/panel.html`. Mientras estén vacíos, la app no muestra el registro
+   y el panel usa datos de ejemplo.
+Antes de abrirla al público: indicar en la app quién es el responsable de los datos y cómo contactarlo, y revisar la ley 25.326.

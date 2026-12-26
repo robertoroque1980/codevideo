@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Salgo a caminar: registro</title>
+<style>
+:root{--tinta:#1c2b22;--oliva:#2d4a2b;--niebla:#e9f2f3;--sol:#f3b431;--suave:#4c5a51;--linea:#cbd8d5}
+*{box-sizing:border-box}body{margin:0;background:var(--niebla);color:var(--tinta);font:17px/1.5 system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:24px 16px 60px}h1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:32px 0 8px}
+[hidden]{display:none!important}.nota{color:var(--suave);margin:0}.aviso{background:var(--sol);padding:10px 14px;border-radius:8px;font-weight:600;margin:16px 0}
+.cifras{display:flex;flex-wrap:wrap;gap:12px 44px;margin:24px 0 0;padding:0}.cifras div{display:flex;flex-direction:column-reverse}
+.cifras dd{margin:0;font-size:42px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.cifras dt{color:var(--suave)}
+.barra{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}input{font:inherit;padding:10px 12px;border:1px solid #7b8a82;border-radius:8px;background:#fff;color:inherit;min-width:0}
+button{font:inherit;font-weight:600;padding:10px 16px;border:0;border-radius:8px;background:var(--oliva);color:#fff;cursor:pointer}
+button.simple{background:none;color:#9a3320;padding:8px}:focus-visible{outline:3px solid var(--sol);outline-offset:2px}
+.tabla{overflow-x:auto;background:#fff;border-radius:8px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--linea);white-space:nowrap}
+th{color:var(--suave);font-weight:600}td.n{font-variant-numeric:tabular-nums}form{display:grid;gap:12px;max-width:360px;margin-top:24px}label{display:grid;gap:4px}
+</style></head><body><main>
+<h1>Salgo a caminar</h1><p class="nota">Registro de personas</p>
+<p class="aviso" id="ejemplo" hidden>Datos de ejemplo. Todavía no está conectado a la base real.</p>
+<form id="entrar" hidden><label>Mail de administrador<input id="mail" type="email" autocomplete="username" required></label>
+<label>Contraseña<input id="clave" type="password" autocomplete="current-password" required></label><button>Entrar</button></form>
+<p id="error" role="alert"></p>
+<section id="datos" hidden>
+<dl class="cifras" id="cifras"></dl>
+<h2>Por zona</h2><div class="tabla"><table><thead><tr><th>Zona<th>Personas<th>La usaron en los últimos 30 días</tr></thead><tbody id="zonas"></tbody></table></div>
+<h2>Personas</h2><div class="barra"><input id="buscar" type="search" placeholder="Buscar nombre o zona" aria-label="Buscar nombre o zona"><button id="bajar">Descargar planilla</button></div>
+<div class="tabla"><table><thead><tr><th>Nombre<th>Edad<th>Zona<th>Se registró<th>Último uso<th>Versión<th></tr></thead><tbody id="filas"></tbody></table></div>
+<p class="nota" id="vacio" hidden>No hay personas para mostrar.</p></section>
+</main><script>
+// Datos del proyecto de Firebase. No son secretos: la lectura la protegen las reglas de la base.
+const PROYECTO = "", CLAVE = "";
+const FIRESTORE = "https://firestore.googleapis.com", CUENTAS = "https://identitytoolkit.googleapis.com";
+const $ = id => document.getElementById(id), DIA = 864e5;
+let ficha = null, personas = [];
+const llano = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLowerCase();
+const dias = f => Math.floor((Date.now() - new Date(f + "T00:00:00")) / DIA);
+const lindo = f => f.split("-").reverse().join("/");
+const base = `${FIRESTORE}/v1/projects/${PROYECTO}/databases/(default)/documents`;
+
+async function pedir(url, op = {}) {
+  let r; try { r = await fetch(url, op); } catch { throw new Error("No hay conexión con la base."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(r.status === 403 ? "Esta cuenta no es la del administrador." : r.status === 401 ? "La sesión venció. Recargue la página." : "La base respondió con un error (" + r.status + ")."), { codigo: r.status });
+  return j;
+}
+async function traer() {
+  const todas = []; let sigue = "";
+  do {
+    const j = await pedir(`${base}/personas?pageSize=300&pageToken=${encodeURIComponent(sigue)}`, { headers: { Authorization: "Bearer " + ficha } });
+    for (const d of j.documents || []) { const f = d.fields; todas.push({ id: d.name.split("/").pop(), nombre: f.nombre.stringValue, edad: +f.edad.integerValue, zona: f.zona.stringValue, alta: f.alta.stringValue, ultimoUso: f.ultimoUso.stringValue, version: f.version.stringValue }); }
+    sigue = j.nextPageToken || "";
+  } while (sigue);
+  return todas;
+}
+function fila(valores, extra) {
+  const tr = document.createElement("tr");
+  for (const v of valores) { const td = document.createElement("td"); td.textContent = v; if (typeof v === "number") td.className = "n"; tr.append(td); }
+  if (extra) { const td = document.createElement("td"); td.append(extra); tr.append(td); }
+  return tr;
+}
+function visibles() { const q = llano($("buscar").value); return personas.filter(p => llano(p.nombre + " " + p.zona).includes(q)); }
+function mostrar() {
+  personas.sort((a, b) => b.alta.localeCompare(a.alta));
+  $("cifras").replaceChildren(...[["personas registradas", personas.length], ["la usaron en los últimos 7 días", personas.filter(p => dias(p.ultimoUso) < 7).length], ["se sumaron en los últimos 30 días", personas.filter(p => dias(p.alta) < 30).length]].map(([t, n]) => {
+    const d = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = t; dd.textContent = n; d.append(dt, dd); return d; }));
+  const zonas = new Map(); // "Olivos", "olivos " y "OLIVOS" son la misma zona.
+  for (const p of personas) { const z = zonas.get(llano(p.zona)) || { nombre: p.zona, n: 0, activas: 0 }; z.n++; if (dias(p.ultimoUso) < 30) z.activas++; zonas.set(llano(p.zona), z); }
+  $("zonas").replaceChildren(...[...zonas.values()].sort((a, b) => b.n - a.n).map(z => fila([z.nombre, z.n, z.activas])));
+  const lista = visibles(); $("vacio").hidden = lista.length > 0;
+  $("filas").replaceChildren(...lista.map(p => { const b = document.createElement("button"); b.className = "simple"; b.textContent = "Borrar"; b.setAttribute("aria-label", "Borrar a " + p.nombre); b.onclick = () => borrar(p); return fila([p.nombre, p.edad, p.zona, lindo(p.alta), lindo(p.ultimoUso), p.version], b); }));
+  $("datos").hidden = false;
+}
+async function borrar(p) {
+  if (!confirm(`¿Borrar los datos de ${p.nombre}? No se puede deshacer.`)) return;
+  $("error").textContent = "";
+  try { if (PROYECTO) await pedir(`${base}/personas/${p.id}`, { method: "DELETE", headers: { Authorization: "Bearer " + ficha } }); personas = personas.filter(x => x !== p); mostrar(); } catch (e) { $("error").textContent = e.message; }
+}
+$("buscar").oninput = mostrar;
+$("bajar").onclick = () => {
+  // El apóstrofo evita que la planilla ejecute como fórmula un nombre que empiece con =, +, - o @.
+  const c = v => '"' + String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""') + '"';
+  const t = [["Nombre", "Edad", "Zona", "Se registró", "Último uso", "Versión"], ...visibles().map(p => [p.nombre, p.edad, p.zona, p.alta, p.ultimoUso, p.version])].map(f => f.map(c).join(";")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + t], { type: "text/csv" })); a.download = "registro.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("entrar").onsubmit = async e => {
+  e.preventDefault(); $("error").textContent = "";
+  try {
+    const j = await pedir(`${CUENTAS}/v1/accounts:signInWithPassword?key=${CLAVE}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: $("mail").value, password: $("clave").value, returnSecureToken: true }) })
+      .catch(x => { throw x.codigo === 400 ? new Error("Mail o contraseña incorrectos.") : x; });
+    ficha = j.idToken; $("clave").value = ""; personas = await traer(); $("entrar").hidden = true; mostrar();
+  } catch (x) { $("error").textContent = x.message; }
+};
+if (PROYECTO) $("entrar").hidden = false;
+else {
+  $("ejemplo").hidden = false; const f = d => new Date(Date.now() - d * DIA).toLocaleDateString("sv");
+  personas = [[72, "Olivos", 2, 0], [78, "Vicente López", 9, 1], [81, "olivos", 15, 3], [70, "San Isidro", 21, 20], [75, "Martínez", 40, 5], [84, "Olivos", 48, 41]].map(([edad, zona, a, u], i) => ({ id: "e" + i, nombre: "Ejemplo " + (i + 1), edad, zona, alta: f(a), ultimoUso: f(u), version: "0.5" }));
+  mostrar();
+}
+</script></body></html>

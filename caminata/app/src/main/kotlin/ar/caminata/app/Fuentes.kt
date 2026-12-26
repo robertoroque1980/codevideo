@@ -22,7 +22,7 @@ private fun cod(s: String) = URLEncoder.encode(s, "UTF-8")
 internal fun bajar(url: String, cuerpo: String? = null): ByteArray {
     val c = URL(url).openConnection() as HttpURLConnection
     c.connectTimeout = 8_000; c.readTimeout = 12_000
-    c.setRequestProperty("User-Agent", "SalgoACaminar/0.4 (Android; app sin fines de lucro)")
+    c.setRequestProperty("User-Agent", "SalgoACaminar/${Registro.VERSION} (Android; app sin fines de lucro)")
     try {
         if (cuerpo != null) { c.doOutput = true; c.outputStream.use { it.write(cuerpo.toByteArray()) } }
         if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")

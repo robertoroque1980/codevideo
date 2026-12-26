@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{base}/documents {
+    // Reemplazar por el UID del administrador (Authentication > Users).
+    function admin() { return request.auth != null && request.auth.uid == 'UID_DEL_ADMINISTRADOR'; }
+    function fecha(s) { return s is string && s.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function valida(d) {
+      return d.keys().hasOnly(['nombre', 'edad', 'zona', 'alta', 'ultimoUso', 'version'])
+        && d.keys().hasAll(['nombre', 'edad', 'zona', 'alta', 'ultimoUso', 'version'])
+        && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 40
+        && d.edad is int && d.edad >= 18 && d.edad <= 115
+        && d.zona is string && d.zona.size() > 0 && d.zona.size() <= 40
+        && fecha(d.alta) && fecha(d.ultimoUso)
+        && d.version is string && d.version.size() <= 10;
+    }
+    match /personas/{id} {
+      allow read: if admin();
+      // Cada teléfono conoce solo su propio id, que es al azar y no se puede listar ni leer.
+      allow create, update: if id.matches('^[0-9a-f-]{36}$') && valida(request.resource.data);
+      allow delete: if admin() || id.matches('^[0-9a-f-]{36}$');
+    }
+  }
+}

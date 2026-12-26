@@ -40,6 +40,7 @@ private fun App() {
     val contexto = LocalContext.current
     val almacen = remember { Almacen(contexto) }
     var bienvenida by remember { mutableStateOf(!almacen.bienvenidaVista) }
+    var registro by remember { mutableStateOf(Registro.activo && !almacen.registroVisto) }
     var solapa by rememberSaveableSolapa()
     var enCamino by remember { mutableStateOf(EnPaseo.activo) }
     var pasos by remember { mutableStateOf(almacen.pasosPorDia()) }
@@ -75,6 +76,13 @@ private fun App() {
         }
     }
 
+    // Registro: una vez por día de uso, y enseguida cuando la persona lo cambia.
+    LaunchedEffect(registro) {
+        if (Registro.activo && !registro) dueno.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            withContext(Dispatchers.IO) { runCatching { Registro.sincronizar(almacen) } }
+        }
+    }
+
     val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         sinPermiso = !contexto.puedeContar()
         if (!sinPermiso) { PaseoService.empezar(contexto); enCamino = true }
@@ -97,12 +105,18 @@ private fun App() {
 
     val historia = EnPaseo.historia ?: abierta
     val cerrarHistoria = { Voz.callar(); EnPaseo.historia = null; abierta = null }
-    BackHandler(historia != null || resumen != null || enCamino || solapa != Solapa.HOY) {
-        if (historia != null) cerrarHistoria() else if (resumen != null) { Voz.callar(); resumen = null } else if (enCamino) enCamino = false else solapa = Solapa.HOY
+    BackHandler(registro && !bienvenida && almacen.registroVisto || historia != null || resumen != null || enCamino || solapa != Solapa.HOY) {
+        if (registro) registro = false else if (historia != null) cerrarHistoria() else if (resumen != null) { Voz.callar(); resumen = null } else if (enCamino) enCamino = false else solapa = Solapa.HOY
     }
 
     when {
         bienvenida -> PantallaBienvenida { almacen.bienvenidaVista = true; bienvenida = false }
+        registro -> PantallaRegistro(
+            almacen.persona,
+            alGuardar = { n, e, z -> almacen.registrarPersona(n, e, z); registro = false },
+            alSeguir = { almacen.registroVisto = true; registro = false },
+            alBorrar = if (almacen.persona == null) null else ({ almacen.borrarPersona(); registro = false }),
+        )
         historia != null -> PantallaHistoria(
             historia, Voz.hablando, Voz.disponible,
             alEscuchar = { if (Voz.hablando) Voz.callar() else Voz.decir(contexto, historia.texto) },
@@ -127,7 +141,7 @@ private fun App() {
                 Solapa.HOY -> PantallaHoy(clima, pasos, LocalDate.now(), album.size, contexto.sensorDePasos() != null, EnPaseo.activo, salir)
                 Solapa.ALBUM -> PantallaAlbum(album, Voz.hablando, Voz.disponible, { escucharTodo(album) }) { abierta = it }
                 Solapa.MAPA -> PantallaMapa(EnPaseo.aca, recorridos, if (EnPaseo.activo) EnPaseo.camino else emptyList(), album) { abierta = it }
-                Solapa.PASOS -> PantallaPasos(pasos, LocalDate.now(), verFuente)
+                Solapa.PASOS -> PantallaPasos(pasos, LocalDate.now(), if (Registro.activo) ({ registro = true }) else null, verFuente)
             }
         }
     }

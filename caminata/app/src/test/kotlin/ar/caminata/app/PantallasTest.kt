@@ -8,7 +8,11 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
 import ar.caminata.nucleo.*
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +47,34 @@ class PantallasTest {
     }
 
     @Test fun bienvenida() = foto("1-bienvenida") { PantallaBienvenida {} }
+    @Test fun registro() = foto("1b-registro") { PantallaRegistro(null, { _, _, _ -> }, {}) }
+    @Test fun registroMisDatos() = foto("1c-mis-datos") { PantallaRegistro(Persona("x", "Ejemplo", 76, "Olivos", hoy), { _, _, _ -> }, {}, {}) }
+    @Test fun `el registro pide lo que falta y guarda limpio`() {
+        var r: Triple<String, Int, String>? = null
+        regla.setContent { Tema { PantallaRegistro(null, { n, e, z -> r = Triple(n, e, z) }, {}) } }
+        val boton = regla.onNodeWithText("Acepto y me registro")
+        boton.performClick(); regla.onNodeWithText("Falta su nombre.").assertExists()
+        regla.onNodeWithContentDescription("Su nombre").performTextInput(" Ana ")
+        regla.onNodeWithContentDescription("Su edad").performTextInput("7")
+        boton.performClick(); regla.onNodeWithText("Revise su edad.").assertExists(); assertNull(r)
+        regla.onNodeWithContentDescription("Su edad").performTextReplacement("76")
+        regla.onNodeWithContentDescription("Su barrio").performTextInput("Olivos")
+        boton.performClick(); assertEquals(Triple("Ana", 76, "Olivos"), r)
+    }
+    @Test fun `el registro reintenta, avisa una vez por dia y se borra`() {
+        val a = Almacen(contexto); val enviados = mutableListOf<org.json.JSONObject>(); var codigo = 0
+        fun va(d: LocalDate = hoy) = Registro.sincronizar(a, d, "demo") { enviados += org.json.JSONObject(it).getJSONArray("writes").getJSONObject(0); codigo }
+        va(); assertEquals("sin aceptar no se manda nada", 0, enviados.size)
+        a.registrarPersona("Ana", 76, "Olivos", hoy)
+        va(); assertTrue("sin conexión queda pendiente", a.registroPendiente)
+        codigo = 200; va(); va(); assertEquals(2, enviados.size)
+        assertEquals(setOf("nombre", "edad", "zona", "alta", "ultimoUso", "version"), enviados[1].getJSONObject("update").getJSONObject("fields").keys().asSequence().toSet())
+        va(hoy.plusDays(1)); assertTrue(enviados[2].getJSONObject("currentDocument").getBoolean("exists"))
+        codigo = 0; a.borrarPersona(); va(); assertNotNull(a.porBorrar)
+        codigo = 200; va(); assertNull(a.porBorrar); assertTrue(enviados.last().getString("delete").contains("/personas/"))
+        a.registrarPersona("Ana", 76, "Olivos", hoy); va(); codigo = 403; va(hoy.plusDays(3))
+        val n = enviados.size; va(hoy.plusDays(3)); assertEquals("borrada desde el panel: no insiste", n, enviados.size); assertFalse(a.registroPendiente)
+    }
     @Test fun hoy() = foto("2-hoy") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
     private val locales get() = cargarHistorias(contexto).map { it.hallazgo }
     private val olivos = Lugar("Corrientes", 1441, listOf("Olivos", "Vicente López"))

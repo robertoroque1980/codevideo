@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +30,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -271,7 +275,7 @@ fun PantallaAlbum(album: List<Hallazgo>, hablando: Boolean, hayVoz: Boolean, alE
     }
 
 @Composable
-fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alVerFuente: (String) -> Unit) =
+fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alMisDatos: (() -> Unit)? = null, alVerFuente: (String) -> Unit) =
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         T("Mis pasos", 32.sp, true)
         Row(verticalAlignment = Alignment.Bottom) { T((porDia[hoy] ?: 0).lindo(), 60.sp, true); Spacer(Modifier.width(10.dp)); T("hoy", 26.sp, modifier = Modifier.padding(bottom = 9.dp)) }
@@ -300,6 +304,7 @@ fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alVerFuente: (Str
             }
         }
         T("Son resultados de grupos estudiados, no una promesa para cada persona. No reemplaza a su médico.", 18.sp, color = Pal.textoSuave)
+        if (alMisDatos != null) TextButton(alMisDatos, Modifier.fillMaxWidth().heightIn(min = 60.dp)) { T("Mis datos", 22.sp, true, Pal.oliva) }
     }
 
 @Composable
@@ -318,3 +323,51 @@ fun PantallaBienvenida(alSeguir: () -> Unit) =
         }
         Box(Modifier.padding(20.dp)) { BotonGrande("Empezar", alTocar = alSeguir) }
     }
+
+@Composable
+private fun Campo(titulo: String, valor: String, teclas: KeyboardOptions, alCambiar: (String) -> Unit) = Column {
+    T(titulo, 23.sp, true)
+    OutlinedTextField(
+        valor, alCambiar, Modifier.fillMaxWidth().semantics { contentDescription = titulo }, singleLine = true, keyboardOptions = teclas,
+        textStyle = TextStyle(fontFamily = letra, fontSize = 26.sp, color = Pal.tinta), shape = RoundedCornerShape(18.dp),
+        colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = Pal.blanco, unfocusedContainerColor = Pal.blanco),
+    )
+}
+
+/** Registro mínimo y optativo. Con `alBorrar`, sirve para corregir o borrar lo ya registrado. */
+@Composable
+fun PantallaRegistro(persona: Persona?, alGuardar: (String, Int, String) -> Unit, alSeguir: () -> Unit, alBorrar: (() -> Unit)? = null) {
+    var nombre by rememberSaveable { mutableStateOf(persona?.nombre ?: "") }
+    var edad by rememberSaveable { mutableStateOf(persona?.edad?.toString() ?: "") }
+    var zona by rememberSaveable { mutableStateOf(persona?.zona ?: "") }
+    var falta by rememberSaveable { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(Pal.niebla).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            T(if (alBorrar == null) "¿Quién sale a caminar?" else "Mis datos", 34.sp, true)
+            val palabras = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next)
+            Campo("Su nombre", nombre, palabras) { nombre = it.take(40) }
+            Campo("Su edad", edad, KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next)) { t -> edad = t.filter(Char::isDigit).take(3) }
+            Campo("Su barrio", zona, palabras.copy(imeAction = ImeAction.Done)) { zona = it.take(40) }
+            if (falta.isNotEmpty()) T(falta, 22.sp, true, Pal.teja)
+            T(
+                "Si acepta, quien hace esta app verá su nombre, edad, barrio, el día en que se registró, el último día que la usó y la versión. " +
+                    "Es para saber cuántas personas la usan y mejorarla. No se envían sus pasos ni por dónde camina. Puede borrarlo cuando quiera en Pasos, Mis datos.",
+                19.sp, color = Pal.textoSuave,
+            )
+            if (alBorrar != null) TextButton(alBorrar, Modifier.fillMaxWidth().heightIn(min = 60.dp)) { T("Borrar mis datos", 22.sp, true, Pal.teja) }
+        }
+        Column(Modifier.background(Pal.blanco).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BotonGrande(if (alBorrar == null) "Acepto y me registro" else "Guardar") {
+                val anios = edad.toIntOrNull() ?: 0
+                falta = when {
+                    nombre.isBlank() -> "Falta su nombre."
+                    anios !in 18..115 -> "Revise su edad."
+                    zona.isBlank() -> "Falta su barrio."
+                    else -> ""
+                }
+                if (falta.isEmpty()) alGuardar(nombre.trim(), anios, zona.trim())
+            }
+            TextButton(alSeguir, Modifier.fillMaxWidth().heightIn(min = 60.dp)) { T(if (alBorrar == null) "Ahora no" else "Volver", 22.sp, true, Pal.oliva) }
+        }
+    }
+}

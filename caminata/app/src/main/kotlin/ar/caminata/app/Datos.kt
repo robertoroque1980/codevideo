@@ -9,6 +9,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
+import java.util.UUID
 
 fun cargarHistorias(contexto: Context): List<HistoriaLocal> {
     val lista = JSONArray(contexto.assets.open("historias_zona.json").bufferedReader().use { it.readText() })
@@ -25,7 +26,7 @@ fun cargarHistorias(contexto: Context): List<HistoriaLocal> {
     }
 }
 
-/** Pasos, álbum y recorridos quedan solo en el teléfono. */
+/** Pasos, álbum y recorridos quedan solo en el teléfono. La ficha de registro es lo único que se comparte. */
 class Almacen(contexto: Context) {
     private val prefs = contexto.applicationContext.getSharedPreferences("caminata", Context.MODE_PRIVATE)
 
@@ -34,6 +35,40 @@ class Almacen(contexto: Context) {
     var bienvenidaVista: Boolean
         get() = prefs.getBoolean("bienvenida_v3", false)
         set(v) = prefs.edit { putBoolean("bienvenida_v3", v) }
+
+    /** true cuando la persona ya aceptó o dijo "Ahora no": no se le vuelve a preguntar. */
+    var registroVisto: Boolean
+        get() = prefs.getBoolean("registro_visto", false)
+        set(v) = prefs.edit { putBoolean("registro_visto", v) }
+
+    var persona: Persona?
+        get() = prefs.getString("persona", null)?.let { t ->
+            val j = JSONObject(t)
+            Persona(j.getString("id"), j.getString("nombre"), j.getInt("edad"), j.getString("zona"), LocalDate.parse(j.getString("alta")))
+        }
+        set(p) = prefs.edit {
+            putString("persona", p?.let { JSONObject().put("id", it.id).put("nombre", it.nombre).put("edad", it.edad).put("zona", it.zona).put("alta", it.alta.toString()).toString() })
+        }
+    var registroPendiente: Boolean
+        get() = prefs.getBoolean("registro_pendiente", false)
+        set(v) = prefs.edit { putBoolean("registro_pendiente", v) }
+    var ultimoUsoEnviado: String?
+        get() = prefs.getString("registro_uso", null)
+        set(v) = prefs.edit { putString("registro_uso", v) }
+    var porBorrar: String?
+        get() = prefs.getString("registro_borrar", null)
+        set(v) = prefs.edit { putString("registro_borrar", v) }
+
+    fun registrarPersona(nombre: String, edad: Int, zona: String, hoy: LocalDate = LocalDate.now()) {
+        val antes = persona
+        persona = Persona(antes?.id ?: UUID.randomUUID().toString(), nombre, edad, zona, antes?.alta ?: hoy)
+        registroPendiente = true
+        registroVisto = true
+    }
+    fun borrarPersona() {
+        porBorrar = persona?.id ?: porBorrar
+        persona = null; registroPendiente = false; ultimoUsoEnviado = null
+    }
 
     /** Zona del último paseo, redondeada a unos 11 km, para pedir el clima. Sin paseos: zona norte. */
     var zonaClima: Punto
