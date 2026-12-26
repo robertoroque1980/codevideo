@@ -89,6 +89,26 @@ class PantallasTest {
         assertEquals(listOf(0), Almacen(contexto).recorridos().map { it.minutos })
         EnPaseo.cerradoSolo = null; EnPaseo.camino = emptyList()
     }
+    @Test fun `elige la voz mas cercana y natural`() {
+        fun v(n: String, pais: String, calidad: Int, red: Boolean, vararg f: String) = android.speech.tts.Voice(n, java.util.Locale("es", pais), calidad, 200, red, f.toSet())
+        val r = hablantes(listOf(
+            v("es-es-x-eea-local", "ES", 500, false), v("es-US-language", "US", 400, false), v("es-us-x-sfb-local", "US", 400, false),
+            v("es-us-x-sfb-network", "US", 400, true), v("es-us-x-esd-local", "US", 300, false),
+            v("es-ar-x-falta-local", "AR", 500, false, "notInstalled"), android.speech.tts.Voice("en-us-x-a-local", java.util.Locale.US, 500, 200, false, emptySet()),
+        ))
+        assertEquals(listOf("es-us-x-sfb", "es-us-x-esd", "es-US-language", "es-es-x-eea"), r.map { it.nombre })
+        assertEquals("es-us-x-sfb-network", r[0].conRed?.name); assertEquals("es-us-x-sfb-local", r[0].guardada?.name); assertNull(r[1].conRed)
+    }
+    @Test fun `la voz dice todo y sabe cuando termina`() {
+        Voz.decir(contexto, listOf("Primera historia.", "Segunda historia."))
+        val reloj = org.robolectric.shadows.ShadowLooper.shadowMainLooper(); reloj.idle()
+        val tts = org.robolectric.Shadows.shadowOf(org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance())
+        org.robolectric.shadows.ShadowTextToSpeech.addLanguageAvailability(java.util.Locale("es", "US"))
+        tts.onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS); reloj.idle()
+        assertTrue(Voz.disponible); assertEquals(listOf("Primera historia.", "Segunda historia."), tts.spokenTextList.takeLast(2))
+        reloj.idle(); assertFalse("al terminar vuelve el botón Escuchar", Voz.hablando)
+        Voz.callar()
+    }
     @Test fun hoy() = foto("2-hoy") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
     private val locales get() = cargarHistorias(contexto).map { it.hallazgo }
     private val olivos = Lugar("Corrientes", 1441, listOf("Olivos", "Vicente López"))
@@ -111,7 +131,7 @@ class PantallasTest {
     @Test fun camino() = mapaDePrueba().let { foto("3-camino") { PantallaCamino(Busqueda.LISTO, olivos, recorrido, recorrido.puntos.last(), conPunto, {}, {}, {}, {}, {}) } }
     @Test fun caminoSinGps() = foto("8-sin-ubicacion") { PantallaCamino(Busqueda.SIN_UBICACION, null, Recorrido(0, 0, 0, emptyList()), null, emptyList(), {}, {}, {}, {}, {}) }
     @Test fun historia() = foto("4-historia") { PantallaHistoria(locales.first { it.id == "local:provincias" }, false, true, {}, {}, {}) }
-    @Test fun album() = foto("5-album") { Marco(Solapa.ALBUM, {}) { PantallaAlbum(locales.drop(3), false, true, {}) {} } }
+    @Test fun album() = foto("5-album") { Marco(Solapa.ALBUM, {}) { PantallaAlbum(locales.drop(3), false, true, {}, {}) {} } }
     @Test fun misPasos() = foto("6-pasos") { Marco(Solapa.PASOS, {}) { PantallaPasos(pasos, hoy) {} } }
     @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)
     fun letraGigante() = foto("7-hoy-letra-gigante") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }

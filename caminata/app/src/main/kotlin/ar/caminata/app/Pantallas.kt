@@ -258,7 +258,7 @@ fun PantallaHistoria(h: Hallazgo, hablando: Boolean, hayVoz: Boolean, alEscuchar
     }
 
 @Composable
-fun PantallaAlbum(album: List<Hallazgo>, hablando: Boolean, hayVoz: Boolean, alEscuchar: () -> Unit, alAbrir: (Hallazgo) -> Unit) =
+fun PantallaAlbum(album: List<Hallazgo>, hablando: Boolean, hayVoz: Boolean, alEscuchar: () -> Unit, alOtraVoz: () -> Unit, alAbrir: (Hallazgo) -> Unit) =
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { T("Mi álbum", 32.sp, true) }
         if (album.isEmpty()) item {
@@ -266,6 +266,7 @@ fun PantallaAlbum(album: List<Hallazgo>, hablando: Boolean, hayVoz: Boolean, alE
             T("Salga a caminar. Lo que descubra queda guardado acá.", 23.sp, modifier = Modifier.padding(top = 16.dp))
         }
         if (album.isNotEmpty() && hayVoz) item { BotonGrande(if (hablando) "Parar la voz" else "Escuchar todo", alTocar = alEscuchar) }
+        if (hayVoz) item { TextButton(alOtraVoz, Modifier.fillMaxWidth().heightIn(min = 60.dp)) { T("Probar otra voz", 22.sp, true, Pal.oliva) } }
         items(album, key = { it.id }) { h ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Pal.blanco).clickable { alAbrir(h) }) {
                 Imagen(h, Modifier.fillMaxWidth().aspectRatio(1.9f))
@@ -318,7 +319,7 @@ fun PantallaBienvenida(alSeguir: () -> Unit) =
                     Row(verticalAlignment = Alignment.CenterVertically) { Signo(s, Modifier.size(58.dp)); Spacer(Modifier.width(18.dp)); T(t, 23.sp) }
                 }
                 T("Si hace mucho que no camina, consulte antes a su médico.", 20.sp, color = Pal.textoSuave)
-                T("Para contarle su barrio, la app consulta a Google, Wikipedia y OpenStreetMap por el lugar donde está. Sus pasos y recorridos quedan solo en este teléfono.", 18.sp, color = Pal.textoSuave)
+                T("Para contarle su barrio, la app consulta a Google, Wikipedia y OpenStreetMap por el lugar donde está. La voz también puede venir de Google por internet. Sus pasos y recorridos quedan solo en este teléfono.", 18.sp, color = Pal.textoSuave)
             }
         }
         Box(Modifier.padding(20.dp)) { BotonGrande("Empezar", alTocar = alSeguir) }

@@ -143,7 +143,7 @@ private fun App() {
         else -> Marco(solapa, { solapa = it }) {
             when (solapa) {
                 Solapa.HOY -> PantallaHoy(clima, pasos, LocalDate.now(), album.size, contexto.sensorDePasos() != null, EnPaseo.activo, salir)
-                Solapa.ALBUM -> PantallaAlbum(album, Voz.hablando, Voz.disponible, { escucharTodo(album) }) { abierta = it }
+                Solapa.ALBUM -> PantallaAlbum(album, Voz.hablando, Voz.disponible, { escucharTodo(album) }, { Voz.probarOtra(contexto) }) { abierta = it }
                 Solapa.MAPA -> PantallaMapa(EnPaseo.aca, recorridos, if (EnPaseo.activo) EnPaseo.camino else emptyList(), album) { abierta = it }
                 Solapa.PASOS -> PantallaPasos(pasos, LocalDate.now(), if (Registro.activo) ({ registro = true }) else null, verFuente)
             }

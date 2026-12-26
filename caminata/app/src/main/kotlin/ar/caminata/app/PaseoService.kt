@@ -44,61 +44,6 @@ object EnPaseo {
     var deEstePaseo by mutableStateOf<List<Hallazgo>>(emptyList())
 }
 
-object Voz {
-    private const val SIGUE = "sigue"
-    private const val FIN = "fin"
-    private var motor: TextToSpeech? = null
-    private var lista = false
-    private var pendientes: List<String> = emptyList()
-    var hablando by mutableStateOf(false)
-        private set
-    /** false si el teléfono no tiene voz en español: queda el texto en pantalla. */
-    var disponible by mutableStateOf(true)
-        private set
-
-    fun decir(contexto: Context, texto: String) = decir(contexto, listOf(texto))
-
-    /** Dice todos los textos seguidos, con una pausa entre uno y otro. */
-    fun decir(contexto: Context, textos: List<String>) {
-        if (textos.isEmpty()) return
-        pendientes = textos
-        if (lista) { hablar(); return }
-        if (motor != null) return // Se está preparando: hablará al terminar.
-        motor = TextToSpeech(contexto.applicationContext) { estado ->
-            val m = motor
-            val idioma = if (estado == TextToSpeech.SUCCESS && m != null)
-                listOf(Locale("es", "AR"), Locale("es", "US"), Locale("es", "ES")).firstOrNull { m.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE }
-            else null
-            disponible = idioma != null
-            if (idioma == null) { m?.shutdown(); motor = null; pendientes = emptyList(); return@TextToSpeech }
-            m!!.setSpeechRate(0.88f)
-            m.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(id: String?) { hablando = true }
-                override fun onDone(id: String?) { if (id == FIN) hablando = false }
-                @Deprecated("Obligatorio en la clase base") override fun onError(id: String?) { hablando = false }
-            })
-            lista = true
-            hablar()
-        }
-    }
-
-    private fun hablar() {
-        val m = motor ?: return
-        val textos = pendientes
-        pendientes = emptyList()
-        if (textos.isEmpty()) return
-        m.stop()
-        hablando = true
-        textos.forEachIndexed { i, t ->
-            val ultimo = i == textos.lastIndex
-            m.speak(t, TextToSpeech.QUEUE_ADD, null, if (ultimo) FIN else SIGUE)
-            if (!ultimo) m.playSilentUtterance(1_200, TextToSpeech.QUEUE_ADD, SIGUE)
-        }
-    }
-
-    fun callar() { pendientes = emptyList(); motor?.stop(); hablando = false }
-}
-
 class PaseoService : Service(), SensorEventListener, LocationListener {
     private lateinit var historias: List<HistoriaLocal>
     private lateinit var almacen: Almacen
