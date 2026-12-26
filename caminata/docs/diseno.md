@@ -29,14 +29,17 @@ App Android gratuita, sin fines comerciales, para que personas de más de 70–7
 | Ritmo | Busca cada 50 m, cuenta sola cada 120 m como mínimo | Que acompañe sin hablar todo el tiempo |
 | Meta | Promedio propio + 10 %, de 1.000 a 8.000 | 60 y 85 años no caminan igual |
 | Clima | Open-Meteo, con la zona redondeada a 11 km | Gratis para uso no comercial |
-| Datos | Pasos y álbum solo en el teléfono. La posición (redondeada a 11 m) se consulta a Google, Wikipedia y OpenStreetMap; no se guarda el recorrido | Privacidad y costo cero |
+| Datos | Pasos y álbum solo en el teléfono. La posición (redondeada a 11 m) se consulta a Google, Wikipedia y OpenStreetMap. Los recorridos se guardan solo en el teléfono | Privacidad y costo cero |
+| Mapa | Propio, con teselas de OpenStreetMap guardadas 14 días | Sin salir de la app ni pagar; nombres de calles grandes |
+| Vehículos | Velocidad del GPS durante el paseo + aviso de actividad de Android con la app cerrada | Los pasos y las historias se pausan solos |
+| Modo bicicleta | No hay: se detecta y se pausa | Elegir modo suma un paso más, y escuchar historias pedaleando distrae |
 
 Los umbrales del clima (`nucleo/.../Clima.kt`) son un criterio prudente del proyecto, no una norma médica.
 
 ## Alternativas descartadas
 - **Página web:** más fácil de distribuir, pero no cuenta pasos de forma confiable.
 - **Historias redactadas por IA para cualquier dirección:** cubre todo, con riesgo alto de anécdotas inventadas.
-- **Google Places:** exige clave y cuenta de facturación, y ofrece comercios y horarios más que historia. "Ver el mapa" abre Google Maps con el punto actual.
+- **Google Places:** exige clave y cuenta de facturación, y ofrece comercios y horarios más que historia. El mapa propio reemplazó al enlace a Google Maps.
 
 ## Historias
 - **Propias** (`app/src/main/assets/historias_zona.json`): se activan por calle, altura y zona. Llevan `fuente` y `enlace`.
@@ -68,3 +71,11 @@ Prueba sugerida: 5 personas de más de 70 años, dos semanas; mirar cuántas rep
 3. **Ampliar historias propias** al resto de zona norte: en calles residenciales las fuentes abiertas pueden tener poco.
 4. **Probar en teléfonos reales:** pasos con pantalla apagada, voz, GPS y ahorro de batería.
 5. **Revisión de un profesional de la salud** de beneficios, avisos y umbrales de clima.
+
+## Próxima decisión: búsqueda web en vivo
+Las fuentes abiertas no alcanzan en muchas calles. Una búsqueda en toda la web necesita un servidor propio (la clave no puede
+ir dentro de la app) y un servicio pago que busque y resuma citando fuentes. Condiciones: mostrar siempre el enlace, no contar
+nada sin fuente, guardar lo encontrado por calle para no pagar dos veces y un tope de gasto mensual. Falta la decisión del dueño.
+
+Las teselas públicas de OpenStreetMap sirven para pruebas y uso liviano; con muchos usuarios hay que pasar a otro proveedor:
+https://operations.osmfoundation.org/policies/tiles/

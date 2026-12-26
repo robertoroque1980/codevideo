@@ -43,6 +43,7 @@ suspend fun leerContador(contexto: Context): Long? {
 /** Anota los pasos del día aunque la app esté cerrada. */
 class ContadorWorker(contexto: Context, p: WorkerParameters) : CoroutineWorker(contexto, p) {
     override suspend fun doWork(): Result {
+        ActividadReceiver.registrar(applicationContext)
         leerContador(applicationContext)?.let { Almacen(applicationContext).registrar(it) }
         return Result.success()
     }

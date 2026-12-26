@@ -34,7 +34,7 @@ class PantallasTest {
     private fun foto(nombre: String, c: @Composable () -> Unit) {
         regla.setContent { Tema(c) }
         val f = File("build/pantallas/$nombre.png").apply { parentFile!!.mkdirs() }
-        regla.waitForIdle()
+        repeat(8) { Thread.sleep(60); regla.waitForIdle() } // Las imágenes del mapa se leen en otro hilo.
         val vista = regla.activity.window.decorView
         val imagen = Bitmap.createBitmap(vista.width, vista.height, Bitmap.Config.ARGB_8888)
         regla.runOnUiThread { vista.draw(Canvas(imagen)) }
@@ -46,10 +46,35 @@ class PantallasTest {
     @Test fun hoy() = foto("2-hoy") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
     private val locales get() = cargarHistorias(contexto).map { it.hallazgo }
     private val olivos = Lugar("Corrientes", 1441, listOf("Olivos", "Vicente López"))
-    @Test fun camino() = foto("3-camino") { PantallaCamino(Busqueda.LISTO, olivos, 640, locales.take(2), {}, {}, {}, {}, {}) }
-    @Test fun caminoSinGps() = foto("8-sin-ubicacion") { PantallaCamino(Busqueda.SIN_UBICACION, null, 0, emptyList(), {}, {}, null, {}, {}) }
+    private val recorrido = Recorrido(1, 640, 9, (0..9).map { Punto(-34.5080 + it * .0003, -58.4830 + it * .0004) })
+    private val conPunto get() = locales.take(2).mapIndexed { i, h -> h.copy(punto = recorrido.puntos[2 + i * 4]) }
+    /** Teselas de mentira con manzanas y calles: la app las toma de la copia guardada. */
+    private fun mapaDePrueba() = (Mapa.aMundo(recorrido.puntos[5], 16)).let { c ->
+        for (x in -3..3) for (y in -4..4) {
+            val b = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888); val l = Canvas(b)
+            l.drawColor(0xFFF2EFE9.toInt()); val t = android.graphics.Paint().apply { color = 0xFFD9D0C9.toInt() }
+            for (i in 0..2) for (k in 0..2) l.drawRect(i * 85f + 9, k * 85f + 9, i * 85f + 78, k * 85f + 78, t)
+            Teselas.archivo(contexto, 16, (c.x / 256).toInt() + x, (c.y / 256).toInt() + y).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+    @Test fun mapa() { mapaDePrueba(); foto("6b-mapa") { Marco(Solapa.MAPA, {}) { PantallaMapa(recorrido.puntos.last(), listOf(recorrido), recorrido.puntos, conPunto) {} } } }
+    @Test fun resumen() { mapaDePrueba(); foto("9-resumen") { PantallaResumen(recorrido, conPunto, false, true, {}, {}) } }
+    @Test fun enVehiculo() { mapaDePrueba(); foto("3b-vehiculo") { PantallaCamino(Busqueda.LISTO, olivos, recorrido, true, recorrido.puntos.last(), emptyList(), {}, {}, {}, {}, {}) } }
+    @Test fun `en vehiculo no suma y despues sigue bien`() {
+        val a = Almacen(contexto); val dia = LocalDate.of(2026, 2, 2)
+        a.registrar(1000, 1_000, dia); a.registrar(1100, 60_000, dia)
+        a.vehiculoDesde = 60_000; assertEquals(0, a.registrar(1300, 120_000, dia))
+        a.vehiculoDesde = 0; assertEquals(50, a.registrar(1350, 180_000, dia))
+        a.restar(20, dia); assertEquals(130, a.pasosPorDia()[dia])
+        a.vehiculoDesde = 1; assertFalse("aviso de bajada perdido", a.enVehiculo(5L * 60 * 60 * 1000))
+    }
+    @Test fun `el recorrido se guarda en el telefono`() {
+        Almacen(contexto).guardar(recorrido); assertEquals(listOf(recorrido), Almacen(contexto).recorridos())
+    }
+    @Test fun camino() = mapaDePrueba().let { foto("3-camino") { PantallaCamino(Busqueda.LISTO, olivos, recorrido, false, recorrido.puntos.last(), conPunto, {}, {}, {}, {}, {}) } }
+    @Test fun caminoSinGps() = foto("8-sin-ubicacion") { PantallaCamino(Busqueda.SIN_UBICACION, null, Recorrido(0, 0, 0, emptyList()), false, null, emptyList(), {}, {}, {}, {}, {}) }
     @Test fun historia() = foto("4-historia") { PantallaHistoria(locales.first { it.id == "local:provincias" }, false, true, {}, {}, {}) }
-    @Test fun album() = foto("5-album") { Marco(Solapa.ALBUM, {}) { PantallaAlbum(locales.drop(3)) {} } }
+    @Test fun album() = foto("5-album") { Marco(Solapa.ALBUM, {}) { PantallaAlbum(locales.drop(3), false, true, {}) {} } }
     @Test fun misPasos() = foto("6-pasos") { Marco(Solapa.PASOS, {}) { PantallaPasos(pasos, hoy) {} } }
     @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)
     fun letraGigante() = foto("7-hoy-letra-gigante") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
@@ -74,7 +99,7 @@ class PantallasTest {
         assertEquals("local:corrientes-escuela", ids.first()); assertTrue("local:provincias" in ids)
     }
     @Test fun `el album se guarda completo y sin repetir`() {
-        val h = Hallazgo("wiki:1", Tipo.LUGAR, "T", "texto", "Wikipedia", "https://x", "casa", "https://foto", 40, null)
+        val h = Hallazgo("wiki:1", Tipo.LUGAR, "T", "texto", "Wikipedia", "https://x", "casa", "https://foto", 40, null, Punto(-34.5, -58.4))
         val a = Almacen(contexto); a.guardar(h); a.guardar(h)
         assertEquals(listOf(h.copy(metros = null)), Almacen(contexto).album())
     }

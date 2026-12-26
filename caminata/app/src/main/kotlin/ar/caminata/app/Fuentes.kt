@@ -19,10 +19,10 @@ import java.util.concurrent.Future
 
 private fun cod(s: String) = URLEncoder.encode(s, "UTF-8")
 
-private fun bajar(url: String, cuerpo: String? = null): ByteArray {
+internal fun bajar(url: String, cuerpo: String? = null): ByteArray {
     val c = URL(url).openConnection() as HttpURLConnection
     c.connectTimeout = 8_000; c.readTimeout = 12_000
-    c.setRequestProperty("User-Agent", "SalgoACaminar/0.2 (Android; app sin fines de lucro)")
+    c.setRequestProperty("User-Agent", "SalgoACaminar/0.3 (Android; app sin fines de lucro)")
     try {
         if (cuerpo != null) { c.doOutput = true; c.outputStream.use { it.write(cuerpo.toByteArray()) } }
         if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
@@ -48,8 +48,8 @@ object Wikipedia {
         "&prop=extracts%7Ccoordinates%7Cpageimages%7Cpageprops%7Cinfo&exintro=1&explaintext=1&exlimit=20&colimit=20" +
         "&piprop=thumbnail&pithumbsize=900&pilimit=20&ppprop=disambiguation&inprop=url"
 
-    fun cerca(p: Punto): List<Hallazgo> = interpretar(
-        String(bajar("$API&generator=geosearch&ggscoord=${p.lat}%7C${p.lon}&ggsradius=350&ggslimit=15")), Tipo.LUGAR, p)
+    fun cerca(p: Punto, radio: Int): List<Hallazgo> = interpretar(
+        String(bajar("$API&generator=geosearch&ggscoord=${p.lat}%7C${p.lon}&ggsradius=$radio&ggslimit=15")), Tipo.LUGAR, p)
 
     /** Artículo con ese título exacto (o su redirección). */
     fun titulo(t: String, tipo: Tipo): Hallazgo? = interpretar(String(bajar("$API&titles=${cod(t)}")), tipo, null).firstOrNull()
@@ -69,6 +69,7 @@ object Wikipedia {
                 j.optJSONObject("thumbnail")?.optString("source"),
                 if (aca != null && co != null) Explorar.metros(aca, Punto(co.getDouble("lat"), co.getDouble("lon"))).toInt() else null,
                 if (tipo == Tipo.CALLE) "La calle lleva este mismo nombre. Es el origen más probable, no uno confirmado." else null,
+                if (aca != null && co != null) Punto(co.getDouble("lat"), co.getDouble("lon")) else null,
             )
         }
     }
@@ -113,7 +114,7 @@ object MapaAbierto {
             val lat = if (e.has("lat")) e.getDouble("lat") else e.optJSONObject("center")?.optDouble("lat")
             val lon = if (e.has("lon")) e.getDouble("lon") else e.optJSONObject("center")?.optDouble("lon")
             val m = if (lat != null && lon != null) Explorar.metros(aca, Punto(lat, lon)).toInt() else null
-            val h = if (detalles.isEmpty()) null else Hallazgo("osm:${e.getLong("id")}", Tipo.LUGAR, nombre, "Cerca de acá está $nombre. " + detalles.joinToString(" "), "OpenStreetMap", enlace, "casa", metros = m)
+            val h = if (detalles.isEmpty()) null else Hallazgo("osm:${e.getLong("id")}", Tipo.LUGAR, nombre, "Cerca de acá está $nombre. " + detalles.joinToString(" "), "OpenStreetMap", enlace, "casa", metros = m, punto = if (lat != null && lon != null) Punto(lat, lon) else null)
             Dato(h, wiki, Tipo.LUGAR)
         }
     }
@@ -129,7 +130,7 @@ object Buscador {
     fun buscar(contexto: Context, historias: List<HistoriaLocal>, donde: Punto, contados: Set<String>): Resultado {
         val p = Explorar.redondear(donde)
         val fLugar = hilos.submit(Callable { Calle.averiguar(contexto, p) })
-        val fWiki = hilos.submit(Callable { Wikipedia.cerca(p) })
+        val fWiki = hilos.submit(Callable { Wikipedia.cerca(p, 350) })
         val fMapa = hilos.submit(Callable { MapaAbierto.cerca(p) })
         val lugar = fLugar.oNada()
         val wiki = fWiki.oNada()
@@ -140,7 +141,11 @@ object Buscador {
             listOfNotNull(nombre?.let { n -> hilos.submit(Callable { Wikipedia.titulo(n, Tipo.CALLE) }) })
         val todos = (lugar?.let { Explorar.locales(historias, it) } ?: emptyList()) + wiki.orEmpty() +
             mapa.orEmpty().mapNotNull { it.hallazgo } + extra.mapNotNull { it.oNada() }
-        return Resultado(lugar, Explorar.ordenar(todos, contados), lugar != null || wiki != null || mapa != null)
+        // Si a la vuelta no hay nada nuevo, se mira más lejos antes de quedarse callada.
+        val nuevos = Explorar.ordenar(todos, contados).ifEmpty {
+            if (wiki == null) emptyList() else Explorar.ordenar(hilos.submit(Callable { Wikipedia.cerca(p, 1500) }).oNada().orEmpty(), contados)
+        }
+        return Resultado(lugar, nuevos, lugar != null || wiki != null || mapa != null)
     }
 }
 

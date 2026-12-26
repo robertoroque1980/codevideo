@@ -43,7 +43,7 @@ import java.util.Locale
 private val letra = FontFamily(Font(R.font.atkinson_regular), Font(R.font.atkinson_bold, FontWeight.Bold))
 private fun Int.lindo() = String.format(Locale("es", "AR"), "%,d", this)
 
-enum class Solapa(val titulo: String, val signo: String) { HOY("Hoy", "hoy"), ALBUM("Álbum", "album"), PASOS("Mis pasos", "pasos") }
+enum class Solapa(val titulo: String, val signo: String) { HOY("Hoy", "hoy"), MAPA("Mapa", "mapa"), ALBUM("Álbum", "album"), PASOS("Pasos", "pasos") }
 @Composable fun rememberSaveableSolapa() = rememberSaveable { mutableStateOf(Solapa.HOY) }
 
 sealed interface EstadoClima {
@@ -159,18 +159,24 @@ private fun Imagen(h: Hallazgo, modifier: Modifier) {
 /** Caminata libre: la calle en la que está, y un solo botón para preguntar qué hay. */
 @Composable
 fun PantallaCamino(
-    estado: Busqueda, lugar: Lugar?, pasos: Int, hallazgos: List<Hallazgo>,
-    alPreguntar: () -> Unit, alUbicacion: () -> Unit, alMapa: (() -> Unit)?, alAbrir: (Hallazgo) -> Unit, alTerminar: () -> Unit,
+    estado: Busqueda, lugar: Lugar?, paseo: Recorrido, enVehiculo: Boolean, aca: Punto?, hallazgos: List<Hallazgo>,
+    alPreguntar: () -> Unit, alUbicacion: () -> Unit, alMapa: () -> Unit, alAbrir: (Hallazgo) -> Unit, alTerminar: () -> Unit,
 ) = Column(Modifier.fillMaxSize().background(Pal.niebla)) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-        Lamina("cartel", Modifier.fillMaxWidth().height(190.dp))
+        // El mapa y los pasos se ven juntos, sin mover la pantalla.
+        MapaPropio(aca, emptyList(), paseo.puntos, hallazgos, false, Modifier.fillMaxWidth().height(270.dp), alTocar = alMapa)
+        Row(Modifier.fillMaxWidth().background(if (enVehiculo) Pal.apagado else Pal.sol).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(paseo.pasos.lindo(), 52.sp, true, modifier = Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.End) { T("pasos", 22.sp, true); T("${paseo.minutos} min · ${distancia(paseo.metros)}", 19.sp) }
+        }
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (lugar?.calle != null) Column {
                 T("Está en", 20.sp, color = Pal.textoSuave)
                 T(lugar.calle!!, 36.sp, true)
                 lugar.zonas.firstOrNull()?.let { T(it, 21.sp, color = Pal.textoSuave) }
             }
-            T(
+            if (enVehiculo) T("Parece que va en un vehículo o en bicicleta. Los pasos están en pausa.", 23.sp, true)
+            else T(
                 when (estado) {
                     Busqueda.SIN_UBICACION -> "Encienda la ubicación para que le cuente su barrio."
                     Busqueda.ESPERANDO_GPS -> "Buscando dónde está. Al aire libre es más rápido."
@@ -180,10 +186,6 @@ fun PantallaCamino(
                     Busqueda.SIN_RED -> "No hay conexión a internet."
                 }, 23.sp,
             )
-            T("${pasos.lindo()} pasos en este paseo", 21.sp, true)
-            if (alMapa != null) Row(
-                Modifier.clip(RoundedCornerShape(18.dp)).background(Pal.cielo).clickable(role = Role.Button, onClick = alMapa).padding(horizontal = 20.dp, vertical = 16.dp),
-            ) { T("Ver el mapa", 21.sp, true) }
             hallazgos.forEach { h ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Pal.blanco).clickable { alAbrir(h) }.padding(10.dp),
@@ -197,10 +199,41 @@ fun PantallaCamino(
     }
     Column(Modifier.background(Pal.blanco).navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (estado == Busqueda.SIN_UBICACION) BotonGrande("Encender ubicación", Pal.teja, alTocar = alUbicacion)
-        else BotonGrande("¿Qué hay por acá?", Pal.teja, activo = estado != Busqueda.BUSCANDO && estado != Busqueda.ESPERANDO_GPS, alTocar = alPreguntar)
+        else BotonGrande("¿Qué hay por acá?", Pal.teja, activo = !enVehiculo && estado != Busqueda.BUSCANDO && estado != Busqueda.ESPERANDO_GPS, alTocar = alPreguntar)
         TextButton(alTerminar, Modifier.fillMaxWidth().heightIn(min = 60.dp)) { T("Terminar por hoy", 22.sp, true, Pal.oliva) }
     }
 }
+
+private fun distancia(metros: Int) = if (metros < 1000) "${metros / 10 * 10} metros" else String.format(Locale("es", "AR"), "%.1f km", metros / 1000.0)
+
+@Composable
+fun PantallaMapa(aca: Punto?, recorridos: List<Recorrido>, actual: List<Punto>, album: List<Hallazgo>, alAbrir: (Hallazgo) -> Unit) =
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
+            T("Mi mapa", 32.sp, true)
+            T(if (album.any { it.punto != null }) "Toque un punto amarillo para abrir su historia." else "Acá van a quedar sus caminatas.", 19.sp, color = Pal.textoSuave)
+        }
+        MapaPropio(aca, recorridos.map { it.puntos }, actual, album, true, Modifier.fillMaxWidth().weight(1f), alAbrir)
+    }
+
+/** Cierre del paseo: lo logrado, y todas las historias para escuchar sentado. */
+@Composable
+fun PantallaResumen(paseo: Recorrido, hallazgos: List<Hallazgo>, hablando: Boolean, hayVoz: Boolean, alEscuchar: () -> Unit, alCerrar: () -> Unit) =
+    Column(Modifier.fillMaxSize().background(Pal.niebla)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            MapaPropio(paseo.puntos.lastOrNull(), emptyList(), paseo.puntos, hallazgos, false, Modifier.fillMaxWidth().height(260.dp))
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                T(if (paseo.pasos > 0) "¡Muy bien!" else "Paseo terminado", 34.sp, true)
+                T(paseo.pasos.lindo() + " pasos", 44.sp, true)
+                T("${paseo.minutos} minutos · ${distancia(paseo.metros)}", 23.sp)
+                if (hallazgos.isNotEmpty()) T(if (hallazgos.size == 1) "Descubrió 1 historia." else "Descubrió ${hallazgos.size} historias.", 23.sp)
+            }
+        }
+        Column(Modifier.background(Pal.blanco).navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (hayVoz && hallazgos.isNotEmpty()) BotonGrande(if (hablando) "Parar la voz" else "Escuchar todo", alTocar = alEscuchar)
+            TextButton(alCerrar, Modifier.fillMaxWidth().heightIn(min = 60.dp)) { T("Listo", 22.sp, true, Pal.oliva) }
+        }
+    }
 
 @Composable
 fun PantallaHistoria(h: Hallazgo, hablando: Boolean, hayVoz: Boolean, alEscuchar: () -> Unit, alVerFuente: () -> Unit, alCerrar: () -> Unit) =
@@ -222,13 +255,14 @@ fun PantallaHistoria(h: Hallazgo, hablando: Boolean, hayVoz: Boolean, alEscuchar
     }
 
 @Composable
-fun PantallaAlbum(album: List<Hallazgo>, alAbrir: (Hallazgo) -> Unit) =
+fun PantallaAlbum(album: List<Hallazgo>, hablando: Boolean, hayVoz: Boolean, alEscuchar: () -> Unit, alAbrir: (Hallazgo) -> Unit) =
     LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item { T("Mi álbum", 32.sp, true) }
         if (album.isEmpty()) item {
             Lamina("casa", Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(22.dp)), true)
             T("Salga a caminar. Lo que descubra queda guardado acá.", 23.sp, modifier = Modifier.padding(top = 16.dp))
         }
+        if (album.isNotEmpty() && hayVoz) item { BotonGrande(if (hablando) "Parar la voz" else "Escuchar todo", alTocar = alEscuchar) }
         items(album, key = { it.id }) { h ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Pal.blanco).clickable { alAbrir(h) }) {
                 Imagen(h, Modifier.fillMaxWidth().aspectRatio(1.9f))
@@ -241,6 +275,7 @@ fun PantallaAlbum(album: List<Hallazgo>, alAbrir: (Hallazgo) -> Unit) =
 fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alVerFuente: (String) -> Unit) =
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         T("Mis pasos", 32.sp, true)
+        Row(verticalAlignment = Alignment.Bottom) { T((porDia[hoy] ?: 0).lindo(), 60.sp, true); Spacer(Modifier.width(10.dp)); T("hoy", 26.sp, modifier = Modifier.padding(bottom = 9.dp)) }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Pal.blanco).padding(18.dp)) {
             val dias = (6L downTo 0L).map { hoy.minusDays(it) }
             val tope = maxOf(dias.maxOf { porDia[it] ?: 0 }, 1)
@@ -255,7 +290,7 @@ fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alVerFuente: (Str
             }
         }
         val lunes = hoy.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-        listOf("Hoy" to (porDia[hoy] ?: 0), "Esta semana" to Pasos.suma(porDia, lunes, hoy), "Este mes" to Pasos.suma(porDia, hoy.withDayOfMonth(1), hoy)).forEach { (t, n) ->
+        listOf("Esta semana" to Pasos.suma(porDia, lunes, hoy), "Este mes" to Pasos.suma(porDia, hoy.withDayOfMonth(1), hoy)).forEach { (t, n) ->
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { T(t, 23.sp); T(n.lindo(), 30.sp, true) }
         }
         T("Lo que gana caminando", 28.sp, true, modifier = Modifier.padding(top = 10.dp))
@@ -279,7 +314,7 @@ fun PantallaBienvenida(alSeguir: () -> Unit) =
                     Row(verticalAlignment = Alignment.CenterVertically) { Signo(s, Modifier.size(58.dp)); Spacer(Modifier.width(18.dp)); T(t, 23.sp) }
                 }
                 T("Si hace mucho que no camina, consulte antes a su médico.", 20.sp, color = Pal.textoSuave)
-                T("Para contarle su barrio, la app consulta a Google, Wikipedia y OpenStreetMap por el lugar donde está. No guarda su recorrido.", 18.sp, color = Pal.textoSuave)
+                T("Para contarle su barrio, la app consulta a Google, Wikipedia y OpenStreetMap por el lugar donde está. Sus pasos y recorridos quedan solo en este teléfono.", 18.sp, color = Pal.textoSuave)
             }
         }
         Box(Modifier.padding(20.dp)) { BotonGrande("Empezar", alTocar = alSeguir) }

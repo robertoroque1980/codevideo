@@ -23,6 +23,8 @@ data class Hallazgo(
     val metros: Int? = null,
     /** Advertencia para mostrar junto al texto, por ejemplo si el origen de un nombre es solo probable. */
     val aviso: String? = null,
+    /** Dónde queda, o dónde se contó. Sirve para marcarlo en el mapa. */
+    val punto: Punto? = null,
 )
 
 /** Historia escrita a mano para una calle. Sin `zonas` coincidentes no se usa: hay calles homónimas en otros barrios. */

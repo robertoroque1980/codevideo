@@ -153,6 +153,7 @@ fun Signo(nombre: String, modifier: Modifier, color: Color = Pal.oliva) = Canvas
     when (nombre) {
         "hoy" -> { pol(color, .08f, .50f, .5f, .10f, .92f, .50f); r(color, .20f, .48f, .60f, .42f, .04f) }
         "album" -> { r(color, .10f, .16f, .80f, .68f, .08f); o(Pal.niebla, .34f, .38f, .08f); pol(Pal.niebla, .18f, .74f, .48f, .48f, .60f, .58f, .70f, .50f, .82f, .74f) }
+        "mapa" -> { pol(color, .08f, .20f, .36f, .10f, .64f, .22f, .92f, .12f, .92f, .82f, .64f, .92f, .36f, .80f, .08f, .90f); l(Pal.niebla, .36f, .16f, .36f, .74f, .035f); l(Pal.niebla, .64f, .28f, .64f, .86f, .035f) }
         "pasos" -> { r(color, .10f, .55f, .20f, .35f, .05f); r(color, .40f, .32f, .20f, .58f, .05f); r(color, .70f, .10f, .20f, .80f, .05f) }
         "agua" -> { r(Color(0xFF4F9DB8), .28f, .28f, .44f, .66f, .10f); r(color, .38f, .06f, .24f, .18f, .04f); r(Pal.blanco, .28f, .50f, .44f, .18f) }
         "zapatilla" -> { pol(Pal.teja, .06f, .30f, .30f, .30f, .42f, .48f, .90f, .60f, .94f, .74f, .06f, .74f); r(Pal.tinta, .04f, .72f, .92f, .12f, .05f); l(Pal.blanco, .40f, .56f, .50f, .46f, .03f); l(Pal.blanco, .52f, .60f, .62f, .50f, .03f) }

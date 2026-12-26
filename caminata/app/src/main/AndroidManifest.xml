@@ -29,5 +29,6 @@
         </activity>
         <service android:name=".PaseoService" android:exported="false"
             android:foregroundServiceType="location|health" />
+        <receiver android:name=".ActividadReceiver" android:exported="false" />
     </application>
 </manifest>

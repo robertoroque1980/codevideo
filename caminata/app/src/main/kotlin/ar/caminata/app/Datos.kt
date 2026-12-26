@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import ar.caminata.nucleo.*
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
@@ -24,13 +25,15 @@ fun cargarHistorias(contexto: Context): List<HistoriaLocal> {
     }
 }
 
-/** Pasos y álbum quedan en el teléfono. El recorrido no se guarda. */
+/** Pasos, álbum y recorridos quedan solo en el teléfono. */
 class Almacen(contexto: Context) {
     private val prefs = contexto.applicationContext.getSharedPreferences("caminata", Context.MODE_PRIVATE)
 
+    private val carpeta = File(contexto.applicationContext.filesDir, "recorridos").apply { mkdirs() }
+
     var bienvenidaVista: Boolean
-        get() = prefs.getBoolean("bienvenida_v2", false)
-        set(v) = prefs.edit { putBoolean("bienvenida_v2", v) }
+        get() = prefs.getBoolean("bienvenida_v3", false)
+        set(v) = prefs.edit { putBoolean("bienvenida_v3", v) }
 
     /** Zona del último paseo, redondeada a unos 11 km, para pedir el clima. Sin paseos: zona norte. */
     var zonaClima: Punto
@@ -48,6 +51,7 @@ class Almacen(contexto: Context) {
             Hallazgo(
                 j.getString("id"), Tipo.valueOf(j.getString("tipo")), j.getString("titulo"), j.getString("texto"), j.getString("fuente"),
                 j.getString("enlace"), j.getString("dibujo"), op("foto"), null, op("aviso"),
+                if (j.has("lat")) Punto(j.getDouble("lat"), j.getDouble("lon")) else null,
             )
         }
     }
@@ -57,22 +61,48 @@ class Almacen(contexto: Context) {
         val a = JSONArray()
         lista.forEach {
             a.put(JSONObject().put("id", it.id).put("tipo", it.tipo.name).put("titulo", it.titulo).put("texto", it.texto).put("fuente", it.fuente)
-                .put("enlace", it.enlace).put("dibujo", it.dibujo).put("foto", it.foto ?: JSONObject.NULL).put("aviso", it.aviso ?: JSONObject.NULL))
+                .put("enlace", it.enlace).put("dibujo", it.dibujo).put("foto", it.foto ?: JSONObject.NULL).put("aviso", it.aviso ?: JSONObject.NULL)
+                .apply { it.punto?.let { p -> put("lat", p.lat); put("lon", p.lon) } })
         }
         prefs.edit { putString("album", a.toString()) }
     }
 
     /** Suma los pasos nuevos al día de hoy y devuelve cuántos fueron. */
-    fun registrar(total: Long, ahoraMs: Long = System.currentTimeMillis(), hoy: LocalDate = LocalDate.now()): Int =
+    fun registrar(total: Long, ahoraMs: Long = System.currentTimeMillis(), hoy: LocalDate = LocalDate.now(), contar: Boolean = !enVehiculo(ahoraMs)): Int =
         synchronized(candado) {
             val anterior = if (prefs.contains("lectura")) Lectura(prefs.getLong("lectura", 0), prefs.getLong("momento", 0)) else null
-            val nuevos = Pasos.nuevos(anterior, Lectura(total, ahoraMs))
+            val nuevos = if (contar) Pasos.nuevos(anterior, Lectura(total, ahoraMs)) else 0
             prefs.edit(commit = true) {
                 putLong("lectura", total); putLong("momento", ahoraMs)
                 if (nuevos > 0) putInt("dia_$hoy", prefs.getInt("dia_$hoy", 0) + nuevos)
             }
             nuevos
         }
+
+    /** Quita pasos ya anotados: los sacudones de los primeros segundos en un vehículo. */
+    fun restar(n: Int, hoy: LocalDate = LocalDate.now()) = synchronized(candado) {
+        prefs.edit(commit = true) { putInt("dia_$hoy", (prefs.getInt("dia_$hoy", 0) - n).coerceAtLeast(0)) }
+    }
+
+    var vehiculoDesde: Long
+        get() = prefs.getLong("vehiculo", 0)
+        set(v) = prefs.edit(commit = true) { putLong("vehiculo", v) }
+
+    /** Tras cuatro horas se supone que se perdió el aviso de bajada: mejor volver a contar. */
+    fun enVehiculo(ahoraMs: Long = System.currentTimeMillis()) = vehiculoDesde.let { it > 0 && ahoraMs - it < 4 * 60 * 60 * 1000L }
+
+    fun guardar(r: Recorrido) = runCatching {
+        val a = JSONArray(); r.puntos.forEach { a.put(it.lat).put(it.lon) }
+        File(carpeta, "${r.id}.json").writeText(JSONObject().put("pasos", r.pasos).put("minutos", r.minutos).put("puntos", a).toString())
+    }
+
+    /** Del más viejo al más nuevo; se muestran los últimos 60. */
+    fun recorridos(): List<Recorrido> = carpeta.listFiles().orEmpty().sortedBy { it.name }.takeLast(60).mapNotNull { f ->
+        runCatching {
+            val j = JSONObject(f.readText()); val a = j.getJSONArray("puntos")
+            Recorrido(f.nameWithoutExtension.toLong(), j.getInt("pasos"), j.getInt("minutos"), (0 until a.length() step 2).map { Punto(a.getDouble(it), a.getDouble(it + 1)) })
+        }.getOrNull()
+    }
 
     fun pasosPorDia(): Map<LocalDate, Int> = prefs.all
         .filterKeys { it.startsWith("dia_") }
