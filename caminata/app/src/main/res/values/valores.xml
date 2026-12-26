@@ -1,0 +1,7 @@
+<resources>
+    <string name="nombre">Salgo a caminar</string>
+    <color name="oliva">#2F4A2B</color>
+    <style name="Tema" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#EAF3F4</item>
+    </style>
+</resources>

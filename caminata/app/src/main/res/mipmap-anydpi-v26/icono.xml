@@ -1,0 +1,4 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/oliva" />
+    <foreground android:drawable="@drawable/icono_frente" />
+</adaptive-icon>
