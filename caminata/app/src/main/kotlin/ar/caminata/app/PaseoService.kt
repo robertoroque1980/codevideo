@@ -34,7 +34,9 @@ object EnPaseo {
     var pasos by mutableIntStateOf(0)
     var inicio by mutableLongStateOf(0L)
     var camino by mutableStateOf<List<Punto>>(emptyList())
-    fun recorrido() = Recorrido(inicio, pasos, ((System.currentTimeMillis() - inicio) / 60_000).toInt(), camino)
+    /** El paseo que se cerró solo, para mostrar el resumen al volver a la app. */
+    var cerradoSolo by mutableStateOf<Recorrido?>(null)
+    fun recorrido(fin: Long = System.currentTimeMillis()) = Recorrido(inicio, pasos, ((fin - inicio) / 60_000).toInt().coerceAtLeast(0), camino)
     var estado by mutableStateOf(Busqueda.ESPERANDO_GPS)
     var lugar by mutableStateOf<Lugar?>(null)
     var aca by mutableStateOf<Punto?>(null)
@@ -106,6 +108,10 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
     private var ultimaHistoria: Punto? = null
     private var pendientes: List<Hallazgo> = emptyList()
     private var buscando = false
+    private lateinit var quietud: Quietud
+    private var cuentaPasos = false
+    private var cierre: Recorrido? = null
+    private var pasosEnUltimoPunto = 0
 
     override fun onBind(i: Intent?) = null
 
@@ -129,7 +135,16 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         EnPaseo.estado = if (ubica) Busqueda.ESPERANDO_GPS else Busqueda.SIN_UBICACION
         EnPaseo.activo = true
         bloqueo = getSystemService(PowerManager::class.java)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "caminata:paseo").apply { acquire(3 * 60 * 60 * 1000L) }
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "caminata:paseo").apply { setReferenceCounted(false) }
+        EnPaseo.cerradoSolo = null
+        quietud = Quietud(SystemClock.elapsedRealtime())
+        tareas.launch {
+            while (true) {
+                bloqueo?.acquire(5 * 60_000L) // Se renueva mientras dure el paseo.
+                delay(60_000)
+                if (quietud.termino(SystemClock.elapsedRealtime())) { cerrarSolo(); break }
+            }
+        }
         if (puedeContar()) sensorDePasos()?.let {
             getSystemService(SensorManager::class.java).registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
         }
@@ -151,7 +166,11 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         if (!l.hasAccuracy() || l.accuracy > Explorar.PRECISION_MAXIMA) return
         val p = Punto(l.latitude, l.longitude)
         EnPaseo.aca = p
-        if (EnPaseo.camino.lastOrNull()?.let { Explorar.metros(it, p) >= 12 } != false) {
+        quietud.ubicacion(p, l.accuracy.toDouble(), SystemClock.elapsedRealtime())
+        // Sin pasos en todo el paseo puede ser un contador que no anda: ahí alcanza con moverse.
+        val pasosDesde = if (cuentaPasos) EnPaseo.pasos - pasosEnUltimoPunto else null
+        if (Recorrido.agrega(EnPaseo.camino.lastOrNull(), p, l.accuracy.toDouble(), pasosDesde)) {
+            pasosEnUltimoPunto = EnPaseo.pasos
             EnPaseo.camino += p
             if (EnPaseo.camino.size % 10 == 0) almacen.guardar(EnPaseo.recorrido())
         }
@@ -198,7 +217,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         EnPaseo.deEstePaseo = listOf(h) + EnPaseo.deEstePaseo
         EnPaseo.historia = h
         getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400), -1))
-        Voz.decir(this, "${h.titulo}. ${h.texto}")
+        Voz.decir(this, listOfNotNull(Explorar.lejania(h.metros), h.titulo, h.texto).joinToString(". "))
     }
 
     /** Botón "¿Qué hay por acá?": lo que quede por contar, o una búsqueda nueva. */
@@ -214,23 +233,41 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
     }
     @Deprecated("Lo invocan versiones anteriores a Android 10") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) = Unit
 
-    override fun onSensorChanged(e: SensorEvent) { EnPaseo.pasos += almacen.registrar(e.values[0].toLong()) }
+    override fun onSensorChanged(e: SensorEvent) {
+        val n = almacen.registrar(e.values[0].toLong())
+        EnPaseo.pasos += n
+        if (n > 0) cuentaPasos = true
+        quietud.pasos(n, SystemClock.elapsedRealtime())
+    }
+
+    /** Nadie se movió en media hora: se guarda el paseo hasta donde caminó y se apaga el GPS. */
+    private fun cerrarSolo() {
+        val quieto = SystemClock.elapsedRealtime() - quietud.ultimoMovimiento
+        val r = EnPaseo.recorrido(System.currentTimeMillis() - quieto)
+        cierre = r
+        EnPaseo.cerradoSolo = r
+        if (Build.VERSION.SDK_INT < 33 || tiene(Manifest.permission.POST_NOTIFICATIONS)) getSystemService(NotificationManager::class.java).notify(
+            2, notificacion("Terminamos su paseo", "Hace un rato que no se mueve. Quedó guardado.").setAutoCancel(true).build(),
+        )
+        stopSelf()
+    }
     override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
 
-    private fun aviso(): Notification {
+    private fun aviso() = notificacion("Está caminando", "Le contamos lo que hay en el camino.").setOngoing(true).build()
+
+    private fun notificacion(titulo: String, texto: String): NotificationCompat.Builder {
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("paseo", "Paseo en curso", NotificationManager.IMPORTANCE_LOW))
         val abrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, "paseo").setSmallIcon(R.drawable.icono_frente)
-            .setContentTitle("Está caminando").setContentText("Le contamos lo que hay en el camino.")
-            .setContentIntent(abrir).setOngoing(true).build()
+            .setContentTitle(titulo).setContentText(texto).setContentIntent(abrir)
     }
 
     override fun onDestroy() {
         getSystemService(SensorManager::class.java).unregisterListener(this)
         getSystemService(LocationManager::class.java).removeUpdates(this)
         tareas.cancel()
-        if (EnPaseo.camino.size > 1) almacen.guardar(EnPaseo.recorrido())
+        if (EnPaseo.camino.size > 1) almacen.guardar(cierre ?: EnPaseo.recorrido())
         bloqueo?.takeIf { it.isHeld }?.release()
         EnPaseo.activo = false
         super.onDestroy()

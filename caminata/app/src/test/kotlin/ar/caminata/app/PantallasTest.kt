@@ -75,6 +75,20 @@ class PantallasTest {
         a.registrarPersona("Ana", 76, "Olivos", hoy); va(); codigo = 403; va(hoy.plusDays(3))
         val n = enviados.size; va(hoy.plusDays(3)); assertEquals("borrada desde el panel: no insiste", n, enviados.size); assertFalse(a.registroPendiente)
     }
+    @Test fun `el paseo olvidado se cierra y se guarda solo`() {
+        org.robolectric.Shadows.shadowOf(contexto as android.app.Application).grantPermissions(
+            android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.POST_NOTIFICATIONS)
+        val s = org.robolectric.Robolectric.buildService(PaseoService::class.java).create().startCommand(0, 1)
+        val reloj = org.robolectric.shadows.ShadowLooper.shadowMainLooper()
+        reloj.idleFor(java.time.Duration.ofMinutes(28)); assertTrue(EnPaseo.activo); assertNull(EnPaseo.cerradoSolo)
+        EnPaseo.camino = recorrido.puntos
+        reloj.idleFor(java.time.Duration.ofMinutes(4)); assertNotNull(EnPaseo.cerradoSolo)
+        EnPaseo.cerradoSolo = null; EnPaseo.inicio -= 45 * 60_000L // La pantalla ya mostró el resumen; lo guardado no cambia.
+        assertTrue(org.robolectric.Shadows.shadowOf(s.get()).isStoppedBySelf)
+        s.destroy(); assertFalse(EnPaseo.activo)
+        assertEquals(listOf(0), Almacen(contexto).recorridos().map { it.minutos })
+        EnPaseo.cerradoSolo = null; EnPaseo.camino = emptyList()
+    }
     @Test fun hoy() = foto("2-hoy") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
     private val locales get() = cargarHistorias(contexto).map { it.hallazgo }
     private val olivos = Lugar("Corrientes", 1441, listOf("Olivos", "Vicente López"))

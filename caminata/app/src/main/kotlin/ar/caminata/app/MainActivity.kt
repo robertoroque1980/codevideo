@@ -76,6 +76,10 @@ private fun App() {
         }
     }
 
+    // El paseo se cerró solo: al volver a la app se ve el resumen.
+    LaunchedEffect(EnPaseo.cerradoSolo) {
+        EnPaseo.cerradoSolo?.let { resumen = it to EnPaseo.deEstePaseo; enCamino = false; EnPaseo.cerradoSolo = null }
+    }
     // Registro: una vez por día de uso, y enseguida cuando la persona lo cambia.
     LaunchedEffect(registro) {
         if (Registro.activo && !registro) dueno.repeatOnLifecycle(Lifecycle.State.RESUMED) {

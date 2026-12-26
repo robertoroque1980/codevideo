@@ -60,6 +60,14 @@ object Explorar {
     fun puedeContar(ultimaHistoria: Punto?, aca: Punto) =
         ultimaHistoria == null || metros(ultimaHistoria, aca) >= METROS_ENTRE_HISTORIAS
 
+    private val NUMEROS = listOf("dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince")
+
+    /** Para la voz: con el teléfono en el bolsillo no se ve la distancia. Null si está al lado. */
+    fun lejania(metros: Int?): String? {
+        if (metros == null || metros < 150) return null
+        return "A unas ${NUMEROS[((metros + 50) / 100 - 2).coerceAtMost(NUMEROS.lastIndex)]} cuadras de acá"
+    }
+
     fun llano(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9 ]"), " ").replace(Regex(" +"), " ").trim()
 

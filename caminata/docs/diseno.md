@@ -27,6 +27,8 @@ App Android gratuita, sin fines comerciales, para que personas de más de 70–7
 | Calle y barrio | Servicio de ubicación de Google del teléfono | Sin clave ni pago |
 | Contenido | Historias propias → Wikipedia cercana → nombre de la calle → árboles | De lo más confiable y local a lo más general |
 | Ritmo | Busca cada 50 m, cuenta sola cada 120 m como mínimo | Que acompañe sin hablar todo el tiempo |
+| Olvido | Tras 30 minutos sin moverse, el paseo se guarda y se cierra | Que el GPS no quede prendido gastando batería |
+| Lejanía | Desde 150 m, la voz dice a cuántas cuadras queda | Con el teléfono en el bolsillo no se ve la distancia |
 | Meta | Promedio propio + 10 %, de 1.000 a 8.000 | 60 y 85 años no caminan igual |
 | Clima | Open-Meteo, con la zona redondeada a 11 km | Gratis para uso no comercial |
 | Datos | Pasos y álbum solo en el teléfono. La posición (redondeada a 11 m) se consulta a Google, Wikipedia y OpenStreetMap. Los recorridos se guardan solo en el teléfono | Privacidad y costo cero |
