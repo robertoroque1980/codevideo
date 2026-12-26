@@ -1,16 +1,17 @@
 # Salgo a caminar — diseño
 
 App Android gratuita, sin fines comerciales, para que personas de más de 70–75 años caminen más.
-**Idea central: caminar desbloquea la historia del propio barrio.** Lo demás acompaña.
+**Idea central: la persona camina por donde quiere y la app le cuenta lo que hay ahí.** Lo demás acompaña.
 
 ## Qué tiene que cumplir
 - Se entiende casi sin leer: letra enorme, ilustraciones, un botón principal por pantalla.
 - Conviene salir o no: consejo, temperatura, probabilidad de lluvia y una hora mejor si la hay.
-- Paseo guiado: al llegar a cada lugar, el teléfono vibra y cuenta la historia en voz alta.
+- Caminata libre, sin ruta: reconoce la calle, vibra y cuenta en voz alta. Un botón, "¿Qué hay por acá?", para preguntar.
+- Temas: por qué la calle se llama así, historia, arquitectura, árboles y datos curiosos.
 - Pasos por día, semana y mes; porcentaje de una meta personal.
 - Beneficios de salud con fuente, dichos como resultados de estudios.
 - Historias verdaderas y verificadas. Fotos de los lugares.
-- Primero Android y zona norte. Primer paseo: calle Corrientes, de Maipú al puerto de Olivos.
+- Primero Android y zona norte. Las historias propias empiezan por Olivos; el resto lo cubren fuentes abiertas.
 
 ## Qué no es
 - No es un negocio. Sin publicidad, sin cuenta, sin descuentos en comercios.
@@ -22,21 +23,27 @@ App Android gratuita, sin fines comerciales, para que personas de más de 70–7
 |---|---|---|
 | Tecnología | Android nativo (Kotlin, Compose) | Una web no cuenta pasos con la pantalla apagada |
 | Historias | Voz primero, texto grande después | Leer caminando puede causar caídas |
-| Llegada | GPS a 35 m; o "Ya llegué" tras 150 pasos | Si el GPS falla, nadie queda trabado |
+| Recorrido | Libre (reemplaza la ruta fija de la versión 0.1) | La persona puede doblar en cualquier esquina |
+| Calle y barrio | Servicio de ubicación de Google del teléfono | Sin clave ni pago |
+| Contenido | Historias propias → Wikipedia cercana → nombre de la calle → árboles | De lo más confiable y local a lo más general |
+| Ritmo | Busca cada 50 m, cuenta sola cada 120 m como mínimo | Que acompañe sin hablar todo el tiempo |
 | Meta | Promedio propio + 10 %, de 1.000 a 8.000 | 60 y 85 años no caminan igual |
-| Clima | Open-Meteo, con el centro del barrio | Gratis para uso no comercial; no envía la ubicación de la persona |
-| Datos | Solo en el teléfono | Privacidad y costo cero |
+| Clima | Open-Meteo, con la zona redondeada a 11 km | Gratis para uso no comercial |
+| Datos | Pasos y álbum solo en el teléfono. La posición (redondeada a 11 m) se consulta a Google, Wikipedia y OpenStreetMap; no se guarda el recorrido | Privacidad y costo cero |
 
 Los umbrales del clima (`nucleo/.../Clima.kt`) son un criterio prudente del proyecto, no una norma médica.
 
 ## Alternativas descartadas
 - **Página web:** más fácil de distribuir, pero no cuenta pasos de forma confiable.
-- **Historias automáticas para cualquier dirección:** cubre todo, con riesgo alto de anécdotas inventadas.
+- **Historias redactadas por IA para cualquier dirección:** cubre todo, con riesgo alto de anécdotas inventadas.
+- **Google Places:** exige clave y cuenta de facturación, y ofrece comercios y horarios más que historia. "Ver el mapa" abre Google Maps con el punto actual.
 
-## Historias: cómo se verifican
-Cada parada de `app/src/main/assets/paseo_olivos.json` lleva `fuente`, `enlace` y `verificada`.
-`verificada` pasa a `true` solo cuando una persona leyó la fuente original y confirmó el texto y el lugar.
-Mientras tanto la app muestra "Versión de prueba".
+## Historias
+- **Propias** (`app/src/main/assets/historias_zona.json`): se activan por calle, altura y zona. Llevan `fuente` y `enlace`.
+  La mayoría sale de la página del Centro Histórico Vicente López, leída completa el 26/12/2026; sus autores avisan que
+  contiene errores. Las de la escuela y la arboleda salen de resúmenes de fichas municipales que ese día daban 404.
+- **Wikipedia:** textual, recortado al final de una oración. Si coincide con el nombre de la calle, se avisa que el origen es probable.
+- **OpenStreetMap:** especies de árboles, arquitectos, fechas y origen de nombres, donde los vecinos los hayan cargado.
 
 ## Salud: fuentes
 - LIFE, JAMA 2014 (70–89 años): https://pubmed.ncbi.nlm.nih.gov/24866862/
@@ -55,10 +62,9 @@ Prueba sugerida: 5 personas de más de 70 años, dos semanas; mirar cuántas rep
 `gradle :app:assembleDebug` genera el instalador en `app/build/outputs/apk/debug/`.
 
 ## Pendiente antes de dársela a alguien
-1. **Caminar el recorrido.** Confirmar que cada parada está donde se dice y en ese orden (sobre todo la casa San Roque),
-   y anotar latitud y longitud. Hoy están vacías: hasta entonces se avanza con "Ya llegué".
-2. **Leer las fichas originales.** Los textos salen de resúmenes de un buscador; al 26/12/2026 los enlaces del archivo
-   municipal respondían 404. Contacto natural: el Archivo Histórico de Vicente López.
-3. **Fotos.** Faltan. Lo mejor es sacarlas en el recorrido; las históricas requieren permiso del archivo.
+1. **Probar los servicios en la calle.** Wikipedia (429) y Overpass (sin respuesta) no se pudieron consultar desde el
+   entorno de desarrollo: la lectura de sus respuestas se probó con ejemplos, no con datos reales.
+2. **Revisar las historias propias** con el Centro Histórico o el Archivo Histórico de Vicente López.
+3. **Ampliar historias propias** al resto de zona norte: en calles residenciales las fuentes abiertas pueden tener poco.
 4. **Probar en teléfonos reales:** pasos con pantalla apagada, voz, GPS y ahorro de batería.
 5. **Revisión de un profesional de la salud** de beneficios, avisos y umbrales de clima.

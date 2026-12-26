@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import ar.caminata.nucleo.Clima
+import ar.caminata.nucleo.Hallazgo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -37,15 +38,14 @@ class MainActivity : ComponentActivity() {
 private fun App() {
     val contexto = LocalContext.current
     val almacen = remember { Almacen(contexto) }
-    val paseo = remember { cargarPaseo(contexto) }
     var bienvenida by remember { mutableStateOf(!almacen.bienvenidaVista) }
     var solapa by rememberSaveableSolapa()
     var enCamino by remember { mutableStateOf(EnPaseo.activo) }
     var pasos by remember { mutableStateOf(almacen.pasosPorDia()) }
     var clima by remember { mutableStateOf<EstadoClima>(EstadoClima.Cargando) }
-    var abierta by remember { mutableStateOf<String?>(null) }
+    var abierta by remember { mutableStateOf<Hallazgo?>(null) }
     var sinPermiso by remember { mutableStateOf(!contexto.puedeContar()) }
-    val visitadas = remember(EnPaseo.cambios) { almacen.visitadas }
+    val album = remember(EnPaseo.deEstePaseo) { almacen.album() }
 
     // Con la app a la vista: pasos cada pocos segundos, clima cada media hora.
     val dueno = LocalLifecycleOwner.current
@@ -62,7 +62,7 @@ private fun App() {
     LaunchedEffect(Unit) {
         dueno.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                val horas = withContext(Dispatchers.IO) { runCatching { ClimaRemoto.traer(paseo.climaLat, paseo.climaLon) }.getOrNull() }
+                val horas = withContext(Dispatchers.IO) { runCatching { almacen.zonaClima.let { ClimaRemoto.traer(it.lat, it.lon) } }.getOrNull() }
                 val ahora = LocalTime.now().hour
                 val consejo = horas?.let { Clima.aconsejar(it, ahora) }
                 clima = if (horas == null || consejo == null) EstadoClima.SinDatos
@@ -90,7 +90,7 @@ private fun App() {
     }
     val verFuente = { url: String -> runCatching { contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }; Unit }
 
-    val historia = EnPaseo.historia ?: paseo.paradas.firstOrNull { it.id == abierta }
+    val historia = EnPaseo.historia ?: abierta
     val cerrarHistoria = { Voz.callar(); EnPaseo.historia = null; abierta = null }
     BackHandler(historia != null || enCamino || solapa != Solapa.HOY) {
         if (historia != null) cerrarHistoria() else if (enCamino) enCamino = false else solapa = Solapa.HOY
@@ -100,20 +100,24 @@ private fun App() {
         bienvenida -> PantallaBienvenida { almacen.bienvenidaVista = true; bienvenida = false }
         historia != null -> PantallaHistoria(
             historia, Voz.hablando, Voz.disponible,
-            alEscuchar = { if (Voz.hablando) Voz.callar() else Voz.decir(contexto, historia.historia) },
+            alEscuchar = { if (Voz.hablando) Voz.callar() else Voz.decir(contexto, historia.texto) },
             alVerFuente = { verFuente(historia.enlace) }, alCerrar = cerrarHistoria,
         )
-        enCamino -> PantallaPaseo(
-            paseo, visitadas, EnPaseo.pasos,
-            // Sin sensor de pasos no se puede exigir caminata: se confía en la persona.
-            if (contexto.sensorDePasos() == null) 0 else EnPaseo.faltanPasos(),
-            alLlegar = { paseo.paradas.firstOrNull { it.id !in visitadas }?.let { EnPaseo.desbloquear(contexto, it) } },
+        enCamino -> PantallaCamino(
+            EnPaseo.estado, EnPaseo.lugar, EnPaseo.pasos, EnPaseo.deEstePaseo,
+            alPreguntar = { PaseoService.preguntar(contexto) },
+            alUbicacion = {
+                if (contexto.tiene(Manifest.permission.ACCESS_FINE_LOCATION)) contexto.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                else { PaseoService.terminar(contexto); enCamino = false; contexto.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", contexto.packageName, null))) }
+            },
+            alMapa = EnPaseo.aca?.let { p -> { verFuente("geo:${p.lat},${p.lon}?z=18") } },
+            alAbrir = { abierta = it },
             alTerminar = { Voz.callar(); PaseoService.terminar(contexto); enCamino = false },
         )
         else -> Marco(solapa, { solapa = it }) {
             when (solapa) {
-                Solapa.HOY -> PantallaHoy(clima, pasos, LocalDate.now(), paseo, visitadas.size, contexto.sensorDePasos() != null, EnPaseo.activo, salir)
-                Solapa.ALBUM -> PantallaAlbum(paseo, visitadas) { abierta = it.id }
+                Solapa.HOY -> PantallaHoy(clima, pasos, LocalDate.now(), album.size, contexto.sensorDePasos() != null, EnPaseo.activo, salir)
+                Solapa.ALBUM -> PantallaAlbum(album) { abierta = it }
                 Solapa.PASOS -> PantallaPasos(pasos, LocalDate.now(), verFuente)
             }
         }

@@ -73,7 +73,7 @@ fun Escena(cielo: Cielo, modifier: Modifier) = Canvas(modifier) {
     }
 }
 
-/** Una lámina por parada. `apagado` la muestra como silueta hasta que se camina hasta ahí. */
+/** Ilustración de respaldo cuando no hay foto libre. */
 @Composable
 fun Lamina(nombre: String, modifier: Modifier, apagado: Boolean = false) = Canvas(modifier) {
     fun c(color: Color) = if (apagado) Color(0xFF93A3A5) else color
@@ -105,6 +105,17 @@ fun Lamina(nombre: String, modifier: Modifier, apagado: Boolean = false) = Canva
                 pol(c(Pal.oliva), .36f, .42f, .5f, .24f, .64f, .42f)
                 r(c(Color(0xFF4F7384)), .41f, .48f, .06f, .11f, .008f); r(c(Color(0xFF4F7384)), .53f, .48f, .06f, .11f, .008f)
                 r(c(Pal.teja), .455f, .64f, .09f, .18f, .04f)
+            }
+            "cartel" -> {
+                l(c(Pal.tinta), .5f, .16f, .5f, .84f, .022f)
+                r(c(Pal.oliva), .16f, .22f, .68f, .17f, .02f); r(c(Pal.blanco), .23f, .29f, .54f, .03f, .01f)
+                r(c(Pal.teja), .24f, .43f, .52f, .15f, .02f); r(c(Pal.blanco), .31f, .49f, .38f, .03f, .01f)
+                o(c(Pal.sol), .5f, .15f, .025f)
+            }
+            "casa" -> {
+                pol(c(Pal.teja), .16f, .44f, .5f, .14f, .84f, .44f); r(c(Color(0xFFF3E6CB)), .22f, .43f, .56f, .39f)
+                r(c(Color(0xFF4F7384)), .29f, .51f, .12f, .14f, .01f); r(c(Color(0xFF4F7384)), .59f, .51f, .12f, .14f, .01f)
+                r(c(Pal.oliva), .445f, .56f, .11f, .26f, .055f)
             }
             "arboles" -> {
                 pol(if (apagado) Color(0xFFB3C0C1) else Color(0xFFF3E6CB), .47f, .52f, .53f, .52f, .80f, 1f, .20f, 1f)

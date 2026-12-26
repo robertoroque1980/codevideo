@@ -3,40 +3,64 @@ package ar.caminata.app
 import android.content.Context
 import androidx.core.content.edit
 import ar.caminata.nucleo.*
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
 
-data class PaseoGuiado(val nombre: String, val zona: String, val climaLat: Double, val climaLon: Double, val paradas: List<Parada>)
-
-fun cargarPaseo(contexto: Context): PaseoGuiado {
-    val j = JSONObject(contexto.assets.open("paseo_olivos.json").bufferedReader().use { it.readText() })
-    val lista = j.getJSONArray("paradas")
-    return PaseoGuiado(
-        j.getString("nombre"), j.getString("zona"), j.getDouble("climaLat"), j.getDouble("climaLon"),
-        (0 until lista.length()).map { i ->
-            val p = lista.getJSONObject(i)
-            Parada(
-                p.getString("id"), p.getString("nombre"), p.getString("dibujo"), p.getString("historia"),
-                p.getString("fuente"), p.getString("enlace"), p.getBoolean("verificada"),
-                if (p.isNull("lat") || p.isNull("lon")) null else Punto(p.getDouble("lat"), p.getDouble("lon")),
-            )
-        },
-    )
+fun cargarHistorias(contexto: Context): List<HistoriaLocal> {
+    val lista = JSONArray(contexto.assets.open("historias_zona.json").bufferedReader().use { it.readText() })
+    fun textos(j: JSONObject, n: String) = j.getJSONArray(n).let { a -> (0 until a.length()).map(a::getString) }
+    return (0 until lista.length()).map { i ->
+        val j = lista.getJSONObject(i)
+        HistoriaLocal(
+            textos(j, "calles"), if (j.has("desde")) j.getInt("desde") else null, if (j.has("hasta")) j.getInt("hasta") else null, textos(j, "zonas"),
+            Hallazgo(
+                "local:" + j.getString("id"), Tipo.LOCAL, j.getString("titulo"), j.getString("texto"), j.getString("fuente"),
+                j.getString("enlace"), j.getString("dibujo"), aviso = "Versión de prueba: falta la revisión final de esta historia.",
+            ),
+        )
+    }
 }
 
-/** Todo queda en el teléfono: sin cuenta, sin servidor propio, sin copia en la nube. */
+/** Pasos y álbum quedan en el teléfono. El recorrido no se guarda. */
 class Almacen(contexto: Context) {
     private val prefs = contexto.applicationContext.getSharedPreferences("caminata", Context.MODE_PRIVATE)
 
     var bienvenidaVista: Boolean
-        get() = prefs.getBoolean("bienvenida", false)
-        set(v) = prefs.edit { putBoolean("bienvenida", v) }
+        get() = prefs.getBoolean("bienvenida_v2", false)
+        set(v) = prefs.edit { putBoolean("bienvenida_v2", v) }
 
-    var visitadas: Set<String>
-        get() = prefs.getStringSet("visitadas", emptySet())!!.toSet()
-        set(v) = prefs.edit { putStringSet("visitadas", v) }
+    /** Zona del último paseo, redondeada a unos 11 km, para pedir el clima. Sin paseos: zona norte. */
+    var zonaClima: Punto
+        get() = Punto(prefs.getString("climaLat", null)?.toDouble() ?: -34.5, prefs.getString("climaLon", null)?.toDouble() ?: -58.5)
+        set(p) = prefs.edit {
+            putString("climaLat", (Math.round(p.lat * 10) / 10.0).toString()); putString("climaLon", (Math.round(p.lon * 10) / 10.0).toString())
+        }
+
+    /** Lo descubierto, del más nuevo al más viejo. */
+    fun album(): List<Hallazgo> {
+        val a = JSONArray(prefs.getString("album", "[]"))
+        return (0 until a.length()).map { i ->
+            val j = a.getJSONObject(i)
+            fun op(n: String) = if (j.isNull(n)) null else j.getString(n)
+            Hallazgo(
+                j.getString("id"), Tipo.valueOf(j.getString("tipo")), j.getString("titulo"), j.getString("texto"), j.getString("fuente"),
+                j.getString("enlace"), j.getString("dibujo"), op("foto"), null, op("aviso"),
+            )
+        }
+    }
+
+    fun guardar(h: Hallazgo) {
+        val lista = listOf(h) + album().filter { it.id != h.id }
+        val a = JSONArray()
+        lista.forEach {
+            a.put(JSONObject().put("id", it.id).put("tipo", it.tipo.name).put("titulo", it.titulo).put("texto", it.texto).put("fuente", it.fuente)
+                .put("enlace", it.enlace).put("dibujo", it.dibujo).put("foto", it.foto ?: JSONObject.NULL).put("aviso", it.aviso ?: JSONObject.NULL))
+        }
+        prefs.edit { putString("album", a.toString()) }
+    }
 
     /** Suma los pasos nuevos al día de hoy y devuelve cuántos fueron. */
     fun registrar(total: Long, ahoraMs: Long = System.currentTimeMillis(), hoy: LocalDate = LocalDate.now()): Int =
@@ -57,7 +81,7 @@ class Almacen(contexto: Context) {
     private companion object { val candado = Any() }
 }
 
-/** Open-Meteo. Se consulta con el centro del barrio, nunca con la ubicación de la persona. */
+/** Open-Meteo. Se consulta con la zona redondeada a unos 11 km. */
 object ClimaRemoto {
     fun traer(lat: Double, lon: Double): List<HoraClima> {
         val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&forecast_days=1" +

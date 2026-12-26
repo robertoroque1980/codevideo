@@ -1,0 +1,154 @@
+package ar.caminata.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.location.Geocoder
+import ar.caminata.nucleo.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+
+private fun cod(s: String) = URLEncoder.encode(s, "UTF-8")
+
+private fun bajar(url: String, cuerpo: String? = null): ByteArray {
+    val c = URL(url).openConnection() as HttpURLConnection
+    c.connectTimeout = 8_000; c.readTimeout = 12_000
+    c.setRequestProperty("User-Agent", "SalgoACaminar/0.2 (Android; app sin fines de lucro)")
+    try {
+        if (cuerpo != null) { c.doOutput = true; c.outputStream.use { it.write(cuerpo.toByteArray()) } }
+        if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
+        return c.inputStream.use { it.readBytes() }
+    } finally { c.disconnect() }
+}
+
+/** La calle, según el servicio de ubicación de Google que ya trae el teléfono. No necesita clave ni pago. */
+object Calle {
+    @Suppress("DEPRECATION") // La versión nueva solo existe desde Android 13.
+    fun averiguar(contexto: Context, p: Punto): Lugar? {
+        if (!Geocoder.isPresent()) return null
+        val d = Geocoder(contexto, Locale("es", "AR")).getFromLocation(p.lat, p.lon, 1)?.firstOrNull() ?: return null
+        return Lugar(
+            d.thoroughfare, d.subThoroughfare?.takeWhile(Char::isDigit)?.toIntOrNull(),
+            listOfNotNull(d.subLocality, d.locality, d.subAdminArea),
+        )
+    }
+}
+
+object Wikipedia {
+    private const val API = "https://es.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1" +
+        "&prop=extracts%7Ccoordinates%7Cpageimages%7Cpageprops%7Cinfo&exintro=1&explaintext=1&exlimit=20&colimit=20" +
+        "&piprop=thumbnail&pithumbsize=900&pilimit=20&ppprop=disambiguation&inprop=url"
+
+    fun cerca(p: Punto): List<Hallazgo> = interpretar(
+        String(bajar("$API&generator=geosearch&ggscoord=${p.lat}%7C${p.lon}&ggsradius=350&ggslimit=15")), Tipo.LUGAR, p)
+
+    /** Artículo con ese título exacto (o su redirección). */
+    fun titulo(t: String, tipo: Tipo): Hallazgo? = interpretar(String(bajar("$API&titles=${cod(t)}")), tipo, null).firstOrNull()
+
+    fun interpretar(json: String, tipo: Tipo, aca: Punto?): List<Hallazgo> {
+        val paginas = JSONObject(json).optJSONObject("query")?.optJSONArray("pages") ?: return emptyList()
+        return (0 until paginas.length()).mapNotNull { i ->
+            val j = paginas.getJSONObject(i)
+            val texto = j.optString("extract")
+            if (j.has("missing") || texto.isBlank() || j.optJSONObject("pageprops")?.has("disambiguation") == true) return@mapNotNull null
+            if (tipo == Tipo.CALLE && !Explorar.esDelPais(texto)) return@mapNotNull null
+            val co = j.optJSONArray("coordinates")?.optJSONObject(0)
+            Hallazgo(
+                "wiki:" + j.getInt("pageid"), tipo, j.getString("title"), Explorar.recortar(texto), "Wikipedia",
+                j.optString("fullurl").ifBlank { "https://es.wikipedia.org/?curid=${j.getInt("pageid")}" },
+                when (tipo) { Tipo.ARBOL -> "arboles"; Tipo.CALLE -> "cartel"; else -> "casa" },
+                j.optJSONObject("thumbnail")?.optString("source"),
+                if (aca != null && co != null) Explorar.metros(aca, Punto(co.getDouble("lat"), co.getDouble("lon"))).toInt() else null,
+                if (tipo == Tipo.CALLE) "La calle lleva este mismo nombre. Es el origen más probable, no uno confirmado." else null,
+            )
+        }
+    }
+}
+
+/** Árboles, edificios con arquitecto o fecha, y origen de nombres que cargaron los vecinos en OpenStreetMap. */
+object MapaAbierto {
+    data class Dato(val hallazgo: Hallazgo?, val articulo: String?, val tipo: Tipo)
+
+    fun cerca(p: Punto): List<Dato> {
+        val a = "${p.lat},${p.lon}"
+        val q = "[out:json][timeout:10];(node(around:60,$a)[natural=tree][~\"^(species|genus)$\"~\".\"];" +
+            "nwr(around:120,$a)[name][historic];nwr(around:120,$a)[name][architect];nwr(around:120,$a)[name][heritage];" +
+            "way(around:25,$a)[highway][name][\"name:etymology\"];);out tags center 40;"
+        return interpretar(String(bajar("https://overpass-api.de/api/interpreter", "data=" + cod(q))), p)
+    }
+
+    fun interpretar(json: String, aca: Punto): List<Dato> {
+        val es: JSONArray = JSONObject(json).getJSONArray("elements")
+        val especies = mutableSetOf<String>()
+        return (0 until es.length()).mapNotNull { i ->
+            val e = es.getJSONObject(i)
+            val t = e.optJSONObject("tags") ?: return@mapNotNull null
+            fun tag(n: String) = t.optString(n).ifBlank { null }
+            val enlace = "https://www.openstreetmap.org/${e.getString("type")}/${e.getLong("id")}"
+            if (tag("natural") == "tree") {
+                val especie = tag("species") ?: tag("genus") ?: return@mapNotNull null
+                return@mapNotNull if (especies.add(especie)) Dato(null, especie, Tipo.ARBOL) else null
+            }
+            val nombre = tag("name") ?: return@mapNotNull null
+            if (tag("highway") != null) {
+                val origen = tag("name:etymology") ?: return@mapNotNull null
+                return@mapNotNull Dato(Hallazgo("osm:calle:$nombre", Tipo.CALLE, nombre, "Según el mapa que arman los vecinos, esta calle se llama así por $origen.", "OpenStreetMap", enlace, "cartel"), origen, Tipo.CALLE)
+            }
+            val wiki = tag("wikipedia")?.takeIf { it.startsWith("es:") }?.removePrefix("es:")
+            val detalles = listOfNotNull(
+                tag("architect")?.let { "Lo proyectó $it." },
+                tag("start_date")?.take(4)?.takeIf { a -> a.all(Char::isDigit) }?.let { "Es de $it." },
+                tag("heritage")?.let { "Está registrado como patrimonio." },
+            )
+            if (detalles.isEmpty() && wiki == null) return@mapNotNull null
+            val lat = if (e.has("lat")) e.getDouble("lat") else e.optJSONObject("center")?.optDouble("lat")
+            val lon = if (e.has("lon")) e.getDouble("lon") else e.optJSONObject("center")?.optDouble("lon")
+            val m = if (lat != null && lon != null) Explorar.metros(aca, Punto(lat, lon)).toInt() else null
+            val h = if (detalles.isEmpty()) null else Hallazgo("osm:${e.getLong("id")}", Tipo.LUGAR, nombre, "Cerca de acá está $nombre. " + detalles.joinToString(" "), "OpenStreetMap", enlace, "casa", metros = m)
+            Dato(h, wiki, Tipo.LUGAR)
+        }
+    }
+}
+
+data class Resultado(val lugar: Lugar?, val hallazgos: List<Hallazgo>, val huboRed: Boolean)
+
+/** Junta las fuentes a la vez. Si una falla, las demás igual sirven. */
+object Buscador {
+    private val hilos = Executors.newFixedThreadPool(4)
+    private fun <T> Future<T>.oNada(): T? = runCatching { get() }.getOrNull()
+
+    fun buscar(contexto: Context, historias: List<HistoriaLocal>, donde: Punto, contados: Set<String>): Resultado {
+        val p = Explorar.redondear(donde)
+        val fLugar = hilos.submit(Callable { Calle.averiguar(contexto, p) })
+        val fWiki = hilos.submit(Callable { Wikipedia.cerca(p) })
+        val fMapa = hilos.submit(Callable { MapaAbierto.cerca(p) })
+        val lugar = fLugar.oNada()
+        val wiki = fWiki.oNada()
+        val mapa = fMapa.oNada()
+        val nombre = lugar?.calle?.let(Explorar::nombrePropio)?.takeIf { it.length > 3 }
+        val conArticulo = mapa.orEmpty().filter { it.articulo != null }.distinctBy { it.articulo }.take(4)
+        val extra = conArticulo.map { d -> hilos.submit(Callable { Wikipedia.titulo(d.articulo!!, d.tipo) }) } +
+            listOfNotNull(nombre?.let { n -> hilos.submit(Callable { Wikipedia.titulo(n, Tipo.CALLE) }) })
+        val todos = (lugar?.let { Explorar.locales(historias, it) } ?: emptyList()) + wiki.orEmpty() +
+            mapa.orEmpty().mapNotNull { it.hallazgo } + extra.mapNotNull { it.oNada() }
+        return Resultado(lugar, Explorar.ordenar(todos, contados), lugar != null || wiki != null || mapa != null)
+    }
+}
+
+object Fotos {
+    /** Foto libre de Wikimedia, guardada para que el álbum funcione sin conexión. */
+    fun traer(contexto: Context, url: String): Bitmap? = runCatching {
+        val f = File(File(contexto.filesDir, "fotos").apply { mkdirs() }, url.hashCode().toUInt().toString(16))
+        if (!f.exists()) f.writeBytes(bajar(url))
+        BitmapFactory.decodeFile(f.path) ?: run { f.delete(); null }
+    }.getOrNull()
+}

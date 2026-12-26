@@ -2,6 +2,8 @@ package ar.caminata.app
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -13,6 +15,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
@@ -27,6 +33,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ar.caminata.nucleo.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -78,7 +86,7 @@ fun Marco(actual: Solapa, alCambiar: (Solapa) -> Unit, contenido: @Composable ()
 
 @Composable
 fun PantallaHoy(
-    clima: EstadoClima, porDia: Map<LocalDate, Int>, hoy: LocalDate, paseo: PaseoGuiado, descubiertas: Int,
+    clima: EstadoClima, porDia: Map<LocalDate, Int>, hoy: LocalDate, descubiertas: Int,
     haySensor: Boolean, enCurso: Boolean, alSalir: () -> Unit,
 ) = Column(Modifier.fillMaxSize()) {
   // El botón queda siempre a la vista, aunque la letra del teléfono sea gigante.
@@ -130,7 +138,7 @@ fun PantallaHoy(
                 else T("Este teléfono no puede contar pasos.", 20.sp)
             }
         }
-        T("${paseo.zona}: ${descubiertas} de ${paseo.paradas.size} historias descubiertas", 19.sp, color = Pal.textoSuave)
+        if (descubiertas > 0) T(if (descubiertas == 1) "Ya descubrió 1 historia" else "Ya descubrió $descubiertas historias", 19.sp, color = Pal.textoSuave)
         T("Clima: Open-Meteo.com", 16.sp, color = Pal.textoSuave)
     }
   }
@@ -139,55 +147,72 @@ fun PantallaHoy(
   }
 }
 
-/** El camino ilustrado: se pinta a medida que se avanza. */
+/** Foto libre si la hay; mientras carga, o si no hay, la ilustración. */
 @Composable
-fun PantallaPaseo(paseo: PaseoGuiado, visitadas: Set<String>, pasos: Int, faltan: Int, alLlegar: () -> Unit, alTerminar: () -> Unit) =
-    Column(Modifier.fillMaxSize().background(Pal.niebla).systemBarsPadding()) {
-        val proxima = paseo.paradas.firstOrNull { it.id !in visitadas }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp)) {
-            T(paseo.nombre, 30.sp, true)
-            T("${pasos.lindo()} pasos en este paseo", 21.sp, color = Pal.textoSuave)
-            Spacer(Modifier.height(16.dp))
-            paseo.paradas.forEachIndexed { i, p ->
-                val hecha = p.id in visitadas
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(52.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            val x = size.width / 2
-                            fun tramo(a: Float, b: Float, listo: Boolean) = drawLine(if (listo) Pal.sol else Pal.apagado, Offset(x, a), Offset(x, b), 12.dp.toPx())
-                            if (i > 0) tramo(0f, size.height / 2, hecha)
-                            if (i < paseo.paradas.lastIndex) tramo(size.height / 2, size.height, paseo.paradas[i + 1].id in visitadas)
-                        }
-                        Box(Modifier.size(if (p == proxima) 44.dp else 36.dp).clip(CircleShape).background(if (hecha) Pal.sol else if (p == proxima) Pal.teja else Pal.gris), contentAlignment = Alignment.Center) {
-                            if (hecha) Signo("tilde", Modifier.size(22.dp), Pal.tinta)
-                        }
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Row(Modifier.padding(vertical = 7.dp).weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Lamina(p.dibujo, Modifier.width(104.dp).height(78.dp).clip(RoundedCornerShape(14.dp)), !hecha)
-                        Spacer(Modifier.width(14.dp))
-                        T(p.nombre, 20.sp, p == proxima, if (hecha || p == proxima) Pal.tinta else Pal.textoSuave)
-                    }
+private fun Imagen(h: Hallazgo, modifier: Modifier) {
+    val contexto = LocalContext.current
+    var foto by remember(h.foto) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(h.foto) { foto = h.foto?.let { u -> withContext(Dispatchers.IO) { Fotos.traer(contexto, u)?.asImageBitmap() } } }
+    foto?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) } ?: Lamina(h.dibujo, modifier)
+}
+
+/** Caminata libre: la calle en la que está, y un solo botón para preguntar qué hay. */
+@Composable
+fun PantallaCamino(
+    estado: Busqueda, lugar: Lugar?, pasos: Int, hallazgos: List<Hallazgo>,
+    alPreguntar: () -> Unit, alUbicacion: () -> Unit, alMapa: (() -> Unit)?, alAbrir: (Hallazgo) -> Unit, alTerminar: () -> Unit,
+) = Column(Modifier.fillMaxSize().background(Pal.niebla)) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Lamina("cartel", Modifier.fillMaxWidth().height(190.dp))
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (lugar?.calle != null) Column {
+                T("Está en", 20.sp, color = Pal.textoSuave)
+                T(lugar.calle!!, 36.sp, true)
+                lugar.zonas.firstOrNull()?.let { T(it, 21.sp, color = Pal.textoSuave) }
+            }
+            T(
+                when (estado) {
+                    Busqueda.SIN_UBICACION -> "Encienda la ubicación para que le cuente su barrio."
+                    Busqueda.ESPERANDO_GPS -> "Buscando dónde está. Al aire libre es más rápido."
+                    Busqueda.BUSCANDO -> "Mirando qué hay cerca…"
+                    Busqueda.LISTO -> "Hay algo para contarle por acá."
+                    Busqueda.NADA -> "Por ahora no hay más por acá. Siga caminando."
+                    Busqueda.SIN_RED -> "No hay conexión a internet."
+                }, 23.sp,
+            )
+            T("${pasos.lindo()} pasos en este paseo", 21.sp, true)
+            if (alMapa != null) Row(
+                Modifier.clip(RoundedCornerShape(18.dp)).background(Pal.cielo).clickable(role = Role.Button, onClick = alMapa).padding(horizontal = 20.dp, vertical = 16.dp),
+            ) { T("Ver el mapa", 21.sp, true) }
+            hallazgos.forEach { h ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Pal.blanco).clickable { alAbrir(h) }.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Imagen(h, Modifier.width(104.dp).height(78.dp).clip(RoundedCornerShape(14.dp)))
+                    Spacer(Modifier.width(14.dp)); T(h.titulo, 20.sp, true)
                 }
             }
         }
-        Column(Modifier.background(Pal.blanco).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (proxima == null) T("¡Paseo completo!", 26.sp, true)
-            else BotonGrande(if (faltan == 0) "Ya llegué" else "Camine $faltan pasos más", Pal.teja, activo = faltan == 0, alTocar = alLlegar)
-            TextButton(alTerminar, Modifier.fillMaxWidth().heightIn(min = 60.dp)) { T("Terminar por hoy", 22.sp, true, Pal.oliva) }
-        }
     }
+    Column(Modifier.background(Pal.blanco).navigationBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (estado == Busqueda.SIN_UBICACION) BotonGrande("Encender ubicación", Pal.teja, alTocar = alUbicacion)
+        else BotonGrande("¿Qué hay por acá?", Pal.teja, activo = estado != Busqueda.BUSCANDO && estado != Busqueda.ESPERANDO_GPS, alTocar = alPreguntar)
+        TextButton(alTerminar, Modifier.fillMaxWidth().heightIn(min = 60.dp)) { T("Terminar por hoy", 22.sp, true, Pal.oliva) }
+    }
+}
 
 @Composable
-fun PantallaHistoria(p: Parada, hablando: Boolean, hayVoz: Boolean, alEscuchar: () -> Unit, alVerFuente: () -> Unit, alCerrar: () -> Unit) =
+fun PantallaHistoria(h: Hallazgo, hablando: Boolean, hayVoz: Boolean, alEscuchar: () -> Unit, alVerFuente: () -> Unit, alCerrar: () -> Unit) =
     Column(Modifier.fillMaxSize().background(Pal.niebla).navigationBarsPadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Lamina(p.dibujo, Modifier.fillMaxWidth().aspectRatio(1.35f))
+            Imagen(h, Modifier.fillMaxWidth().aspectRatio(1.35f))
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                T(p.nombre, 32.sp, true)
-                T(p.historia, 24.sp)
-                Text("Fuente: ${p.fuente}", Modifier.clickable(enabled = p.verificada, role = Role.Button, onClick = alVerFuente).padding(vertical = 12.dp), color = Pal.oliva, fontSize = 18.sp)
-                if (!p.verificada) T("Versión de prueba: falta la revisión final de esta historia.", 17.sp, color = Pal.textoSuave)
+                T(h.titulo, 32.sp, true)
+                h.metros?.let { T("A unos ${(it / 10 * 10).coerceAtLeast(10)} metros", 20.sp, color = Pal.textoSuave) }
+                T(h.texto, 24.sp)
+                h.aviso?.let { T(it, 18.sp, color = Pal.textoSuave) }
+                Text("Fuente: ${h.fuente}", Modifier.clickable(role = Role.Button, onClick = alVerFuente).padding(vertical = 12.dp), color = Pal.oliva, fontSize = 18.sp)
             }
         }
         Column(Modifier.background(Pal.blanco).padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -197,14 +222,17 @@ fun PantallaHistoria(p: Parada, hablando: Boolean, hayVoz: Boolean, alEscuchar: 
     }
 
 @Composable
-fun PantallaAlbum(paseo: PaseoGuiado, visitadas: Set<String>, alAbrir: (Parada) -> Unit) =
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        T("Álbum de ${paseo.zona}", 32.sp, true)
-        paseo.paradas.forEach { p ->
-            val tiene = p.id in visitadas
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Pal.blanco).clickable(enabled = tiene) { alAbrir(p) }) {
-                Lamina(p.dibujo, Modifier.fillMaxWidth().aspectRatio(1.9f), !tiene)
-                T(if (tiene) p.nombre else "Camine para descubrirla", 22.sp, tiene, if (tiene) Pal.tinta else Pal.textoSuave, Modifier.padding(16.dp))
+fun PantallaAlbum(album: List<Hallazgo>, alAbrir: (Hallazgo) -> Unit) =
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item { T("Mi álbum", 32.sp, true) }
+        if (album.isEmpty()) item {
+            Lamina("casa", Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(22.dp)), true)
+            T("Salga a caminar. Lo que descubra queda guardado acá.", 23.sp, modifier = Modifier.padding(top = 16.dp))
+        }
+        items(album, key = { it.id }) { h ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Pal.blanco).clickable { alAbrir(h) }) {
+                Imagen(h, Modifier.fillMaxWidth().aspectRatio(1.9f))
+                T(h.titulo, 22.sp, true, modifier = Modifier.padding(16.dp))
             }
         }
     }
@@ -251,6 +279,7 @@ fun PantallaBienvenida(alSeguir: () -> Unit) =
                     Row(verticalAlignment = Alignment.CenterVertically) { Signo(s, Modifier.size(58.dp)); Spacer(Modifier.width(18.dp)); T(t, 23.sp) }
                 }
                 T("Si hace mucho que no camina, consulte antes a su médico.", 20.sp, color = Pal.textoSuave)
+                T("Para contarle su barrio, la app consulta a Google, Wikipedia y OpenStreetMap por el lugar donde está. No guarda su recorrido.", 18.sp, color = Pal.textoSuave)
             }
         }
         Box(Modifier.padding(20.dp)) { BotonGrande("Empezar", alTocar = alSeguir) }

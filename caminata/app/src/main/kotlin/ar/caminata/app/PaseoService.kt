@@ -20,32 +20,22 @@ import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import ar.caminata.nucleo.*
+import kotlinx.coroutines.*
 import java.util.Locale
+
+enum class Busqueda { SIN_UBICACION, ESPERANDO_GPS, BUSCANDO, LISTO, NADA, SIN_RED }
 
 /** Lo que las pantallas observan mientras dura el paseo. */
 object EnPaseo {
-    /** Pasos mínimos entre dos paradas para avisar "Ya llegué" a mano, si el GPS falla. */
-    const val PASOS_ENTRE_PARADAS = 150
-
     var activo by mutableStateOf(false)
     var pasos by mutableIntStateOf(0)
-    var pasosUltimaParada by mutableIntStateOf(0)
-    var historia by mutableStateOf<Parada?>(null)
-    var cambios by mutableIntStateOf(0)
-
-    fun faltanPasos() = (PASOS_ENTRE_PARADAS - (pasos - pasosUltimaParada)).coerceAtLeast(0)
-
-    fun desbloquear(contexto: Context, parada: Parada) {
-        val almacen = Almacen(contexto)
-        almacen.visitadas = almacen.visitadas + parada.id
-        pasosUltimaParada = pasos
-        historia = parada
-        cambios++
-        contexto.getSystemService(Vibrator::class.java)
-            ?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400), -1))
-        Voz.decir(contexto, "Llegó a: ${parada.nombre}. ${parada.historia}")
-    }
+    var estado by mutableStateOf(Busqueda.ESPERANDO_GPS)
+    var lugar by mutableStateOf<Lugar?>(null)
+    var aca by mutableStateOf<Punto?>(null)
+    var historia by mutableStateOf<Hallazgo?>(null)
+    var deEstePaseo by mutableStateOf<List<Hallazgo>>(emptyList())
 }
 
 object Voz {
@@ -84,13 +74,22 @@ object Voz {
 }
 
 class PaseoService : Service(), SensorEventListener, LocationListener {
-    private lateinit var paradas: List<Parada>
+    private lateinit var historias: List<HistoriaLocal>
+    private lateinit var almacen: Almacen
+    private val tareas = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var bloqueo: PowerManager.WakeLock? = null
+    private var ultimaBusqueda: Punto? = null
+    private var ultimaHistoria: Punto? = null
+    private var pendientes: List<Hallazgo> = emptyList()
+    private var buscando = false
 
     override fun onBind(i: Intent?) = null
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
-        if (EnPaseo.activo) return START_NOT_STICKY
+        if (EnPaseo.activo) {
+            if (i?.action == PREGUNTAR) preguntar()
+            return START_NOT_STICKY
+        }
         val ubica = tiene(Manifest.permission.ACCESS_FINE_LOCATION)
         val tipo = when {
             Build.VERSION.SDK_INT < 29 -> 0
@@ -99,9 +98,10 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
             else -> ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE
         }
         ServiceCompat.startForeground(this, 1, aviso(), tipo)
-        paradas = cargarPaseo(this).paradas
-        EnPaseo.pasos = 0
-        EnPaseo.pasosUltimaParada = 0
+        almacen = Almacen(this)
+        historias = cargarHistorias(this)
+        EnPaseo.pasos = 0; EnPaseo.lugar = null; EnPaseo.aca = null; EnPaseo.historia = null; EnPaseo.deEstePaseo = emptyList()
+        EnPaseo.estado = if (ubica) Busqueda.ESPERANDO_GPS else Busqueda.SIN_UBICACION
         EnPaseo.activo = true
         bloqueo = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "caminata:paseo").apply { acquire(3 * 60 * 60 * 1000L) }
@@ -115,20 +115,77 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
     @SuppressLint("MissingPermission") // Se llama solo con el permiso concedido.
     private fun escucharUbicacion() {
         val gestor = getSystemService(LocationManager::class.java)
-        if (LocationManager.GPS_PROVIDER in gestor.allProviders)
-            gestor.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5_000, 5f, this)
+        if (!LocationManagerCompat.isLocationEnabled(gestor)) EnPaseo.estado = Busqueda.SIN_UBICACION
+        val otro = if (Build.VERSION.SDK_INT >= 31) LocationManager.FUSED_PROVIDER else LocationManager.NETWORK_PROVIDER
+        listOf(LocationManager.GPS_PROVIDER, otro).filter { it in gestor.allProviders }.forEach {
+            gestor.requestLocationUpdates(it, 5_000, 5f, this, Looper.getMainLooper())
+        }
     }
 
     override fun onLocationChanged(l: Location) {
-        if (!l.hasAccuracy() || EnPaseo.historia != null || Voz.hablando) return
-        Recorrido.llegada(Punto(l.latitude, l.longitude), l.accuracy.toDouble(), paradas, Almacen(this).visitadas)
-            ?.let { EnPaseo.desbloquear(this, it) }
+        if (!l.hasAccuracy() || l.accuracy > Explorar.PRECISION_MAXIMA) return
+        val p = Punto(l.latitude, l.longitude)
+        EnPaseo.aca = p
+        if (Explorar.debeBuscar(ultimaBusqueda, p, l.accuracy.toDouble())) buscar(p, pedida = false)
+        else contarSiCorresponde(p)
     }
-    override fun onProviderEnabled(p: String) = Unit
-    override fun onProviderDisabled(p: String) = Unit
+
+    private fun buscar(p: Punto, pedida: Boolean) {
+        if (buscando) return
+        if (ultimaBusqueda == null) almacen.zonaClima = p
+        buscando = true
+        ultimaBusqueda = p
+        EnPaseo.estado = Busqueda.BUSCANDO
+        tareas.launch {
+            val contados = almacen.album().map { it.id }.toSet()
+            val r = withContext(Dispatchers.IO) { runCatching { Buscador.buscar(this@PaseoService, historias, p, contados) }.getOrNull() }
+            buscando = false
+            if (r == null || !r.huboRed) {
+                ultimaBusqueda = null // Para reintentar cuando vuelva la conexión.
+                EnPaseo.estado = Busqueda.SIN_RED
+                return@launch
+            }
+            r.lugar?.let { EnPaseo.lugar = it }
+            pendientes = r.hallazgos
+            EnPaseo.estado = if (pendientes.isEmpty()) Busqueda.NADA else Busqueda.LISTO
+            if (pedida) contar() else contarSiCorresponde(p)
+        }
+    }
+
+    /**
+     * Sola, la app cuenta algo cada tanto y nunca se interrumpe a sí misma. Una historia abierta en pantalla
+     * no frena la siguiente: el teléfono suele ir en el bolsillo.
+     */
+    private fun contarSiCorresponde(p: Punto) {
+        if (!Voz.hablando && Explorar.puedeContar(ultimaHistoria, p)) contar()
+    }
+
+    private fun contar() {
+        val h = pendientes.firstOrNull() ?: return
+        pendientes = pendientes.drop(1)
+        if (pendientes.isEmpty()) EnPaseo.estado = Busqueda.NADA
+        ultimaHistoria = EnPaseo.aca
+        almacen.guardar(h)
+        EnPaseo.deEstePaseo = listOf(h) + EnPaseo.deEstePaseo
+        EnPaseo.historia = h
+        getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400), -1))
+        Voz.decir(this, "${h.titulo}. ${h.texto}")
+    }
+
+    /** Botón "¿Qué hay por acá?": lo que quede por contar, o una búsqueda nueva. */
+    private fun preguntar() {
+        val p = EnPaseo.aca
+        if (p == null) { EnPaseo.estado = if (tiene(Manifest.permission.ACCESS_FINE_LOCATION)) Busqueda.ESPERANDO_GPS else Busqueda.SIN_UBICACION; return }
+        if (pendientes.isNotEmpty()) contar() else buscar(p, pedida = true)
+    }
+
+    override fun onProviderEnabled(p: String) { if (EnPaseo.estado == Busqueda.SIN_UBICACION) EnPaseo.estado = Busqueda.ESPERANDO_GPS }
+    override fun onProviderDisabled(p: String) {
+        if (!LocationManagerCompat.isLocationEnabled(getSystemService(LocationManager::class.java))) EnPaseo.estado = Busqueda.SIN_UBICACION
+    }
     @Deprecated("Lo invocan versiones anteriores a Android 10") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) = Unit
 
-    override fun onSensorChanged(e: SensorEvent) { EnPaseo.pasos += Almacen(this).registrar(e.values[0].toLong()) }
+    override fun onSensorChanged(e: SensorEvent) { EnPaseo.pasos += almacen.registrar(e.values[0].toLong()) }
     override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
 
     private fun aviso(): Notification {
@@ -136,19 +193,22 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
             .createNotificationChannel(NotificationChannel("paseo", "Paseo en curso", NotificationManager.IMPORTANCE_LOW))
         val abrir = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, "paseo").setSmallIcon(R.drawable.icono_frente)
-            .setContentTitle("Está caminando").setContentText("Le avisamos al llegar a cada lugar.")
+            .setContentTitle("Está caminando").setContentText("Le contamos lo que hay en el camino.")
             .setContentIntent(abrir).setOngoing(true).build()
     }
 
     override fun onDestroy() {
         getSystemService(SensorManager::class.java).unregisterListener(this)
         getSystemService(LocationManager::class.java).removeUpdates(this)
+        tareas.cancel()
         bloqueo?.takeIf { it.isHeld }?.release()
         EnPaseo.activo = false
         super.onDestroy()
     }
 
     companion object {
+        private const val PREGUNTAR = "preguntar"
+        fun preguntar(c: Context) { if (EnPaseo.activo) c.startService(Intent(c, PaseoService::class.java).setAction(PREGUNTAR)) }
         fun empezar(c: Context) = ContextCompat.startForegroundService(c, Intent(c, PaseoService::class.java))
         fun terminar(c: Context) { c.stopService(Intent(c, PaseoService::class.java)) }
     }
