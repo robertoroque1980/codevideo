@@ -97,6 +97,8 @@ class PantallasTest {
     @Test fun `la escuela aparece a su altura y la provincia explica el nombre`() {
         val ids = Explorar.locales(cargarHistorias(contexto), olivos).map { it.id }
         assertEquals("local:corrientes-escuela", ids.first()); assertTrue("local:provincias" in ids)
+        for (c in listOf("Rioja", "La Rioja", "Entre Ríos", "Catamarca"))
+            assertEquals(c, listOf("local:provincias"), Explorar.locales(cargarHistorias(contexto), Lugar(c, null, listOf("Olivos"))).map { it.id })
     }
     @Test fun `el album se guarda completo y sin repetir`() {
         val h = Hallazgo("wiki:1", Tipo.LUGAR, "T", "texto", "Wikipedia", "https://x", "casa", "https://foto", 40, null, Punto(-34.5, -58.4))

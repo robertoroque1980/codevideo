@@ -8,7 +8,7 @@
   {"id":"corrientes-arboles","titulo":"Cien años de árboles","dibujo":"arboles","calles":["corrientes"],"zonas":["olivos","vicente lopez"],
    "texto":"Mire los árboles. En una foto aérea tomada alrededor de 1925, la calle Corrientes ya aparece bordeada por una doble línea de árboles.",
    "fuente":"Archivo Histórico de Vicente López","enlace":"https://www.vicentelopez.gov.ar/archivohistorico/ficha/000001957-01/vista-aerea-de-olivos"},
-  {"id":"provincias","titulo":"Calles con nombre de provincia","dibujo":"cartel","calles":["corrientes","cordoba","tucuman","entre rios","salta","jujuy","mendoza","san juan","san luis","la rioja","catamarca","santa fe","santiago del estero","buenos aires"],"zonas":["olivos"],
+  {"id":"provincias","titulo":"Calles con nombre de provincia","dibujo":"cartel","calles":["corrientes","cordoba","tucuman","entre rios","salta","jujuy","mendoza","san juan","san luis","rioja","catamarca","santa fe","santiago del estero","buenos aires"],"zonas":["olivos"],
    "texto":"¿Por qué esta calle tiene nombre de provincia? Hacia 1861, Hernán Winneberg compró una chacra y la dividió en ochenta lotes, pensados para quintas de veraneo. A las calles del nuevo barrio les puso los nombres de las catorce provincias que había entonces.",
    "fuente":"Centro Histórico Vicente López","enlace":"https://historiadevicentelopez.blogspot.com/p/blog-page_19.html"},
   {"id":"maipu","titulo":"La avenida que cambió de nombre","dibujo":"tranvia","calles":["maipu"],"zonas":["olivos","vicente lopez","florida","la lucila"],
