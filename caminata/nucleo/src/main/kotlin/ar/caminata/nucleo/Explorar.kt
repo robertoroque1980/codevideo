@@ -8,7 +8,7 @@ data class Punto(val lat: Double, val lon: Double)
 /** Dónde está la persona, según el servicio de ubicación del teléfono. */
 data class Lugar(val calle: String?, val numero: Int?, val zonas: List<String>)
 
-enum class Tipo { LOCAL, LUGAR, CALLE, ARBOL, ZONA }
+enum class Tipo { LOCAL, LUGAR, CALLE, ARBOL, ZONA, DATO }
 
 /** Algo para contar. El texto viene siempre de una fuente: la app no redacta historia por su cuenta. */
 data class Hallazgo(

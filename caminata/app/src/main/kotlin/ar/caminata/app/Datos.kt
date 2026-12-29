@@ -25,6 +25,11 @@ fun cargarHistorias(contexto: Context): List<HistoriaLocal> {
     }
 }
 
+/** Datos cortos para acompañar entre historia e historia. Andan sin conexión. */
+fun cargarCuriosidades(contexto: Context): List<Hallazgo> = JSONArray(contexto.assets.open("curiosidades.json").bufferedReader().use { it.readText() }).let { a ->
+    (0 until a.length()).map { i -> a.getJSONObject(i).let { Hallazgo("dato:" + it.getString("id"), Tipo.DATO, it.getString("titulo"), it.getString("texto"), it.getString("fuente"), it.getString("enlace"), "casa") } }
+}
+
 /** Pasos, álbum y recorridos quedan solo en el teléfono. La ficha de registro es lo único que se comparte. */
 class Almacen(contexto: Context) {
     private val prefs = contexto.applicationContext.getSharedPreferences("caminata", Context.MODE_PRIVATE)
@@ -84,6 +89,11 @@ class Almacen(contexto: Context) {
         prefs.edit { putString("clima", texto); putString("climaZona", zona.toString()); putLong("climaTomado", tomado) }
         return p
     }
+
+    /** Lo que ya se dijo entre historias, del más viejo al más nuevo, para no repetir. */
+    var dichos: List<String>
+        get() = prefs.getString("dichos", null)?.split('\n').orEmpty()
+        set(v) = prefs.edit { putString("dichos", v.takeLast(400).joinToString("\n")) }
 
     /** Lo descubierto, del más nuevo al más viejo. */
     fun album(): List<Hallazgo> {

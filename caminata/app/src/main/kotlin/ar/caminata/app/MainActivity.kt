@@ -156,6 +156,7 @@ private fun App() {
             alMapa = { enCamino = false; solapa = Solapa.MAPA },
             alAbrir = { abierta = it },
             alTerminar = { Voz.callar(); resumen = EnPaseo.recorrido() to EnPaseo.deEstePaseo; PaseoService.terminar(contexto); enCamino = false },
+            breve = EnPaseo.breve, alFuente = verFuente, sonido = Fondo.elegido, alSonido = { Fondo.elegir(contexto, it) },
         )
         else -> Marco(solapa, { solapa = it }) { barra ->
             when (solapa) {

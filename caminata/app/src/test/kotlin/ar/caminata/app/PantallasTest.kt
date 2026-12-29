@@ -100,6 +100,8 @@ class PantallasTest {
         assertEquals("es-us-x-sfb-network", r[0].conRed?.name); assertEquals("es-us-x-sfb-local", r[0].guardada?.name); assertNull(r[1].conRed)
     }
     @Test fun `la voz dice todo y sabe cuando termina`() {
+        // La voz es una sola para toda la app: otra prueba pudo dejarla prendida.
+        mapOf("motor" to null, "lista" to false).forEach { (n, v) -> Voz::class.java.getDeclaredField(n).apply { isAccessible = true }.set(Voz, v) }
         Voz.decir(contexto, listOf("Primera historia.", "Segunda historia."))
         val reloj = org.robolectric.shadows.ShadowLooper.shadowMainLooper(); reloj.idle()
         val tts = org.robolectric.Shadows.shadowOf(org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance())
@@ -142,6 +144,7 @@ class PantallasTest {
     }
     @Test fun camino() = mapaDePrueba().let { foto("3-camino") { PantallaCamino(Busqueda.LISTO, olivos, recorrido, recorrido.puntos.last(), null, conPunto, {}, {}, {}, {}, {}) } }
     @Test fun caminoConDesvio() = mapaDePrueba().let { foto("3b-camino-desvio") { PantallaCamino(Busqueda.NADA, olivos, recorrido, recorrido.puntos.last(), locales[6].copy(donde = "Más adelante, en una cuadra, doblando a la derecha por la calle Malaver, a tres cuadras, a su izquierda"), emptyList(), {}, {}, {}, {}, {}) } }
+    @Test @Config(sdk = [34], qualifiers = "w400dp-h850dp-xhdpi") fun caminoConDato() = mapaDePrueba().let { foto("3c-camino-dato") { PantallaCamino(Busqueda.NADA, olivos, recorrido, recorrido.puntos.last(), null, emptyList(), {}, {}, {}, {}, {}, breve = cargarCuriosidades(contexto).first { it.id == "dato:zorzal" }, sonido = Sonido.PAJAROS) } }
     @Test fun historiaEnCamino() = foto("4c-historia-en-camino") { PantallaHistoria(locales.first { it.id == "local:corrientes-escuela" }.copy(donde = "Acá, sobre la calle Corrientes, a la altura del 1400, a su derecha"), false, true, {}, {}, {}) }
     @Test fun caminoSinGps() = foto("8-sin-ubicacion") { PantallaCamino(Busqueda.SIN_UBICACION, null, Recorrido(0, 0, 0, emptyList()), null, null, emptyList(), {}, {}, {}, {}, {}) }
     @Test fun historia() = foto("4-historia") { PantallaHistoria(locales.first { it.id == "local:provincias" }, false, true, {}, {}, {}) }

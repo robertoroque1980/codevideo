@@ -41,6 +41,7 @@ object Voz {
     private var usandoRed = false
     var hablando by mutableStateOf(false)
         private set
+    private fun marcar(si: Boolean) { hablando = si; Fondo.voz(si) }
     /** false si el teléfono no tiene voz en español: queda el texto en pantalla. */
     var disponible by mutableStateOf(true)
         private set
@@ -65,7 +66,7 @@ object Voz {
         }
     }
 
-    fun callar() { alEstarLista = {}; vuelta++; motor?.stop(); hablando = false }
+    fun callar() { alEstarLista = {}; vuelta++; motor?.stop(); marcar(false) }
 
     private fun prefs(c: Context) = c.getSharedPreferences("voz", Context.MODE_PRIVATE)
     private fun elegir(c: Context, nombre: String) = prefs(c).edit { putString("hablante", nombre) }
@@ -90,11 +91,11 @@ object Voz {
         m.setSpeechRate(0.95f)
         m.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) = siVigente(id) { actual = it }
-            override fun onDone(id: String?) = siVigente(id) { if (it == textos.lastIndex) hablando = false }
+            override fun onDone(id: String?) = siVigente(id) { if (it == textos.lastIndex) marcar(false) }
             // Si se corta internet, sigue con la voz guardada desde la misma historia.
             @Deprecated("Obligatorio en la clase base")
-            override fun onError(id: String?) = siVigente(id) { if (usandoRed) hablar(c, it, false) else hablando = false }
-            override fun onError(id: String?, codigo: Int) = siVigente(id) { if (usandoRed) hablar(c, it, false) else hablando = false }
+            override fun onError(id: String?) = siVigente(id) { if (usandoRed) hablar(c, it, false) else marcar(false) }
+            override fun onError(id: String?, codigo: Int) = siVigente(id) { if (usandoRed) hablar(c, it, false) else marcar(false) }
         })
         lista = true
         alEstarLista().also { alEstarLista = {} }
@@ -114,7 +115,7 @@ object Voz {
         val voz = (if (conRed) h?.conRed else null) ?: h?.guardada ?: opciones.firstNotNullOfOrNull { it.guardada }
         usandoRed = voz?.isNetworkConnectionRequired == true
         if (voz != null) m.voice = voz
-        hablando = true
+        marcar(true)
         for (i in desde..textos.lastIndex) {
             m.speak(textos[i], TextToSpeech.QUEUE_ADD, null, "$vuelta:$i")
             if (i < textos.lastIndex) m.playSilentUtterance(1_200, TextToSpeech.QUEUE_ADD, PAUSA)

@@ -44,6 +44,8 @@ object EnPaseo {
     /** El desvío que le propuso, con la indicación al momento. */
     var invitacion by mutableStateOf<Hallazgo?>(null)
     var deEstePaseo by mutableStateOf<List<Hallazgo>>(emptyList())
+    /** El dato corto que está contando entre historias. */
+    var breve by mutableStateOf<Hallazgo?>(null)
 }
 
 class PaseoService : Service(), SensorEventListener, LocationListener {
@@ -62,6 +64,15 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
     private val marcha = Marcha()
     private val invitados = mutableSetOf<String>()
     private var buscando = false
+    private var yaBusco = false
+    private val turnos = Turnos()
+    private var reserva = Compania.Reserva()
+    private val consultadas = mutableSetOf<String>()
+    private val dichosHoy = linkedSetOf<String>()
+    private var minutoRecordatorio = 0L
+    private var recordatorios = 0
+    private var pasosAnimo = 0
+    private var hoyAnimo = 0
     private lateinit var quietud: Quietud
     private var conteo = Conteo(true)
     private val podometro = Podometro()
@@ -87,7 +98,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         ServiceCompat.startForeground(this, 1, aviso(), tipo)
         almacen = Almacen(this)
         historias = cargarHistorias(this)
-        EnPaseo.pasos = 0; EnPaseo.lugar = null; EnPaseo.aca = null; EnPaseo.historia = null; EnPaseo.deEstePaseo = emptyList(); EnPaseo.invitacion = null
+        EnPaseo.pasos = 0; EnPaseo.lugar = null; EnPaseo.aca = null; EnPaseo.historia = null; EnPaseo.deEstePaseo = emptyList(); EnPaseo.invitacion = null; EnPaseo.breve = null
         EnPaseo.camino = emptyList(); EnPaseo.inicio = System.currentTimeMillis()
         EnPaseo.estado = if (ubica) Busqueda.ESPERANDO_GPS else Busqueda.SIN_UBICACION
         EnPaseo.activo = true
@@ -100,6 +111,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
                 bloqueo?.acquire(5 * 60_000L) // Se renueva mientras dure el paseo.
                 delay(60_000)
                 if (quietud.termino(SystemClock.elapsedRealtime())) { cerrarSolo(); break }
+                acompanar()
             }
         }
         val gestor = getSystemService(SensorManager::class.java)
@@ -107,6 +119,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         conteo = Conteo(contador != null && gestor.registerListener(this, contador, SensorManager.SENSOR_DELAY_UI))
         gestor.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { gestor.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         if (ubica) escucharUbicacion()
+        salir()
         return START_NOT_STICKY
     }
 
@@ -135,7 +148,55 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
             if (EnPaseo.camino.size % 10 == 0) almacen.guardar(EnPaseo.recorrido())
         }
         if (Explorar.debeBuscar(ultimaBusqueda, p, l.accuracy.toDouble())) buscar(p, pedida = false)
-        else contarSiCorresponde(p)
+        contarSiCorresponde(p)
+    }
+
+    /** El saludo con los cuidados del día, el sonido de fondo y lo que se cuenta entre historias. */
+    private fun salir() {
+        Fondo.empezar(this)
+        reserva = Compania.Reserva(curiosidades = cargarCuriosidades(this))
+        dichosHoy.clear(); consultadas.clear()
+        minutoRecordatorio = SystemClock.elapsedRealtime() / 60_000
+        hoyAnimo = hoy()
+        Voz.decir(this, Cuidado.saludo(tiempo()))
+        tareas.launch {
+            withContext(Dispatchers.IO) { runCatching { Wikipedia.efemerides(this@PaseoService, java.time.LocalDate.now()) }.getOrNull() }?.let { reserva = reserva.copy(efemerides = it) }
+        }
+    }
+    private fun tiempo() = (almacen.pronostico?.estado(java.time.LocalDateTime.now(), System.currentTimeMillis()) as? EstadoClima.Listo)?.actual
+    private fun hoy() = almacen.pasosPorDia()[java.time.LocalDate.now()] ?: 0
+
+    /** Una vez por minuto, si no está hablando: festeja lo caminado, o recuerda el agua, la sombra y el descanso. */
+    private fun acompanar() {
+        if (Voz.hablando) return
+        val hoy = hoy(); val pasos = EnPaseo.pasos; val dias = almacen.pasosPorDia(); val d = java.time.LocalDate.now()
+        val animo = Cuidado.animo(pasosAnimo, pasos, hoyAnimo, hoy, Pasos.meta((1L..7L).mapNotNull { dias[d.minusDays(it)] }))
+        pasosAnimo = pasos; hoyAnimo = hoy
+        if (animo != null) { Voz.decir(this, animo); return }
+        val minuto = SystemClock.elapsedRealtime() / 60_000; val h = tiempo()
+        if (minuto - minutoRecordatorio < Cuidado.cada(h)) return
+        minutoRecordatorio = minuto
+        Voz.decir(this, Cuidado.recordatorio(h, recordatorios++))
+    }
+
+    /** Junta de antemano a quién recuerdan las calles de alrededor, y más datos de la calle por la que va y del barrio. */
+    private fun juntarReserva(p: Punto) {
+        val calles = vias.map { v -> v.nombre to v.puntos.minOf { Explorar.metros(it, p) } }.groupBy({ it.first }, { it.second })
+            .entries.sortedBy { it.value.min() }.map { it.key }.filter { Compania.clave(it) !in consultadas }.take(20)
+        val mia = EnPaseo.lugar?.calle
+        tareas.launch {
+            if (calles.isNotEmpty()) {
+                consultadas += calles.map(Compania::clave)
+                val n = withContext(Dispatchers.IO) { runCatching { Wikipedia.nombres(calles) }.getOrNull() }
+                if (n == null) consultadas -= calles.map(Compania::clave).toSet() else reserva = reserva.copy(nombres = reserva.nombres + n)
+            }
+            val temas = listOfNotNull(mia?.let { c -> (reserva.nombres[Compania.clave(c)] ?: (pendientes + EnPaseo.deEstePaseo).firstOrNull { it.tipo == Tipo.CALLE && it.id.startsWith("wiki:") && Guia.misma(it.calle, c) })?.copy(calle = c) },
+                (pendientes + EnPaseo.deEstePaseo).firstOrNull { it.tipo == Tipo.ZONA && it.id.startsWith("wiki:") })
+            temas.filter { consultadas.add("mas:" + it.id) }.forEach { h ->
+                val mas = withContext(Dispatchers.IO) { runCatching { Wikipedia.masDe(h) }.getOrNull() }
+                if (mas == null) consultadas -= "mas:" + h.id else reserva = reserva.copy(sigue = mas + reserva.sigue)
+            }
+        }
     }
 
     private fun buscar(p: Punto, pedida: Boolean) {
@@ -145,9 +206,9 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         ultimaBusqueda = p
         EnPaseo.estado = Busqueda.BUSCANDO
         tareas.launch {
-            val contados = almacen.album().map { it.id }.toSet()
+            val contados = almacen.album().map { it.id }.toSet() + dichosHoy
             val r = withContext(Dispatchers.IO) { runCatching { Buscador.buscar(this@PaseoService, historias, p, marcha.rumbo, contados, lejos = pedida) }.getOrNull() }
-            buscando = false
+            buscando = false; yaBusco = true
             if (r == null || !r.huboRed) {
                 ultimaBusqueda = null // Para reintentar cuando vuelva la conexión.
                 EnPaseo.estado = Busqueda.SIN_RED
@@ -162,6 +223,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
             val ahora = EnPaseo.aca ?: p
             EnPaseo.estado = Busqueda.NADA
             actualizar(ahora)
+            juntarReserva(ahora)
             if (pedida) contarLoMasCercano() else contarSiCorresponde(ahora)
         }
     }
@@ -189,16 +251,28 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
      * desvío cuando se juntaron varias cosas: se dice entero, con la esquina cerca, para no tener que mirar el teléfono.
      */
     private fun contarSiCorresponde(p: Punto) {
-        if (Voz.hablando) return
-        val a = aqui(p)
+        // Recién sale: se espera la primera búsqueda antes de contar.
+        if (Voz.hablando || buscando && !yaBusco) return
+        val a = aqui(p); val cuadra = Guia.cuadra(a, vias)
+        val momento = turnos.toca(p, cuadra)
         val deAca = Guia.deAca(pendientes, a, vias)
         val llego = EnPaseo.invitacion?.let { i -> deAca.firstOrNull { it.id == i.id } }
         if (llego != null) { contar(llego, llego = true); return }
         val propuesta = EnPaseo.invitacion
         if (propuesta != null) calleInvitada?.let { c -> Guia.confirmar(propuesta, c, a, vias) }?.let { calleInvitada = null; Voz.decir(this, it); return }
         if (Guia.puedeContar(ultimaHistoria, p, deAca, (SystemClock.elapsedRealtime() - momentoHistoria) / 1000)) { contar(deAca.first()); return }
-        if (propuesta != null || ultimaInvitacion?.let { Explorar.metros(it, p) < Guia.METROS_ENTRE_INVITACIONES } == true) return
-        val i = Guia.invitar(pendientes, a, vias, invitados) ?: return
+        val i = if (propuesta != null || ultimaInvitacion?.let { Explorar.metros(it, p) < Guia.METROS_ENTRE_INVITACIONES } == true) null else Guia.invitar(pendientes, a, vias, invitados)
+        if (i == null) {
+            if (momento == null) return
+            // Le toca algo a este tramo: una historia del lugar si queda, y si no, un dato corto.
+            deAca.firstOrNull()?.let { contar(it); return }
+            val b = Compania.elegir(momento, cuadra, reserva, a, almacen.dichos, dichosHoy) ?: return
+            turnos.hecho(p); dichosHoy += b.hallazgo.id; almacen.dichos = almacen.dichos - b.hallazgo.id + b.hallazgo.id
+            EnPaseo.breve = b.hallazgo
+            Voz.decir(this, b.texto)
+            return
+        }
+        turnos.hecho(p)
         invitados += i.hallazgo.id
         ultimaInvitacion = p; calleInvitada = i.desvio.calle
         EnPaseo.invitacion = i.hallazgo.copy(donde = Guia.ubicar(i.hallazgo, a, vias)?.frase)
@@ -217,7 +291,8 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         val frase = Guia.presentar(h, a, vias)
         pendientes = pendientes.filter { it.id != h.id }
         if (pendientes.isEmpty()) EnPaseo.estado = Busqueda.NADA
-        ultimaHistoria = p; momentoHistoria = SystemClock.elapsedRealtime()
+        ultimaHistoria = p; momentoHistoria = SystemClock.elapsedRealtime(); turnos.hecho(p); EnPaseo.breve = null
+        dichosHoy += h.id; almacen.dichos = almacen.dichos - h.id + h.id
         // En el álbum queda la dirección: "a su derecha" solo tiene sentido en el momento.
         val direccion = if (h.tipo == Tipo.ZONA) null else (h.calle ?: a.calle)?.let { Guia.direccion(it, h.altura) }
         val guardado = h.copy(punto = h.punto ?: p, donde = direccion)
@@ -289,6 +364,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         getSystemService(SensorManager::class.java).unregisterListener(this)
         getSystemService(LocationManager::class.java).removeUpdates(this)
         tareas.cancel()
+        Fondo.terminar(this)
         if (EnPaseo.camino.size > 1) almacen.guardar(cierre ?: EnPaseo.recorrido())
         bloqueo?.takeIf { it.isHeld }?.release()
         EnPaseo.activo = false

@@ -207,6 +207,7 @@ private fun MapaConHoja(aca: Punto?, paseo: Recorrido, hallazgos: List<Hallazgo>
 fun PantallaCamino(
     estado: Busqueda, lugar: Lugar?, paseo: Recorrido, aca: Punto?, invitacion: Hallazgo?, hallazgos: List<Hallazgo>,
     alPreguntar: () -> Unit, alUbicacion: () -> Unit, alMapa: () -> Unit, alAbrir: (Hallazgo) -> Unit, alTerminar: () -> Unit,
+    breve: Hallazgo? = null, alFuente: (String) -> Unit = {}, sonido: Sonido = Sonido.NADA, alSonido: (Sonido) -> Unit = {},
 ) = MapaConHoja(aca, paseo, hallazgos, alMapa) {
     Column(Modifier.weight(1f).desvanece().verticalScroll(rememberScrollState()).padding(Esp.dos, Esp.uno, Esp.dos, Esp.dos), verticalArrangement = Arrangement.spacedBy(Esp.uno)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -218,10 +219,24 @@ fun PantallaCamino(
             T(Guia.nombrar(lugar.calle!!).substringAfter(' ').removePrefix("calle ").replaceFirstChar(Char::uppercase), Letra.titulo)
             listOfNotNull(lugar.numero?.takeIf { it >= 100 }?.let { "A la altura del ${it / 100 * 100}" }, lugar.zonas.firstOrNull()).takeIf { it.isNotEmpty() }?.let { Nota(it.joinToString(" · ")) }
         }
+        // Un solo botón: cada toque pasa al sonido siguiente.
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Esp.toque).capa().clickable(role = Role.Button, onClickLabel = "Cambiar el sonido de fondo") { alSonido(Sonido.entries[(sonido.ordinal + 1) % Sonido.entries.size]) }.padding(Esp.uno, Esp.medio),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) { Nota("Sonido de fondo"); T(sonido.nombre, fuerte = true) }
+            T("Cambiar", Letra.nota, true, LocalLuz.current.acento)
+        }
         invitacion?.let { h ->
             Column(Modifier.fillMaxWidth().capa().padding(Esp.uno)) { Nota("Si quiere desviarse"); T(h.titulo, fuerte = true); h.donde?.let { T(it) } }
         }
-        if (invitacion == null) T(
+        breve?.let { h ->
+            Column(Modifier.fillMaxWidth().capa().padding(Esp.uno)) {
+                Nota(h.donde ?: if (h.id.startsWith("dia:")) "Un día como hoy" else "Mientras camina")
+                T(h.titulo.substringBefore(" ("), fuerte = true); T(h.texto); Fuente(h.fuente) { alFuente(h.enlace) }
+            }
+        }
+        if (invitacion == null && breve == null) T(
             when (estado) {
                 Busqueda.SIN_UBICACION -> "Encienda la ubicación para que le cuente su barrio."
                 Busqueda.ESPERANDO_GPS -> "Buscando dónde está. Al aire libre es más rápido."

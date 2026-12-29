@@ -68,6 +68,36 @@ class PaseoTest {
         assertEquals(1, caminar(sur, derecho).size); assertNull(EnPaseo.invitacion)
     }
 
+    private val breves = mutableListOf<String>()
+    @Test fun `sin internet ni lugares igual acompana dos veces por cuadra, sin repetir`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        val s = Robolectric.buildService(PaseoService::class.java).create().startCommand(0, 1).get()
+        EnPaseo.lugar = Lugar("Córdoba", 2900, listOf("Olivos")); EnPaseo.estado = Busqueda.NADA
+        s.poner("vias", listOf(Via("Córdoba", (-3..5).map { p(it * 100, 0) })) + (-3..5).map { Via("Cruce $it", listOf(p(it * 100, 100), p(it * 100, 0), p(it * 100, -100))) })
+        var antes: String? = null; val donde = mutableListOf<Int>()
+        for (x in -290..490 step 6) {
+            val q = p(x, 2); s.poner("ultimaBusqueda", q); ShadowSystemClock.advanceBy(Duration.ofSeconds(6)); Voz.callar()
+            s.onLocationChanged(Location("gps").apply { latitude = q.lat; longitude = q.lon; accuracy = 6f })
+            EnPaseo.breve?.id?.takeIf { it != antes }?.let { breves += it; donde += x; antes = it }
+        }
+        assertNull(EnPaseo.historia); assertEquals("$breves", breves.size, breves.toSet().size)
+        for (c in -2..4) assertTrue("cuadra $c: $donde", donde.count { it in c * 100..c * 100 + 99 } >= 2)
+        assertEquals("el album queda para las historias", 0, Almacen(app).album().size); assertEquals(breves, Almacen(app).dichos)
+        s.onDestroy()
+    }
+    @Test fun `las curiosidades guardadas son cortas, alegres y con fuente`() {
+        val c = cargarCuriosidades(ApplicationProvider.getApplicationContext<Application>())
+        assertTrue(c.size >= 18); assertEquals(c.size, c.map { it.id }.toSet().size)
+        c.forEach { assertTrue(it.titulo, it.texto.length in 60..Compania.LARGO && Compania.alegre(it.texto) && it.enlace.startsWith("https://") && it.fuente.isNotBlank()) }
+    }
+    @Test fun `entiende los nombres de varias calles en un pedido, y las efemerides`() {
+        val j = """{"query":{"redirects":[{"from":"Sáenz Peña","to":"Roque Sáenz Peña"}],"pages":[{"pageid":7,"title":"Roque Sáenz Peña","extract":"Roque Sáenz Peña fue un abogado y político argentino."},{"title":"Malaver","missing":true}]}}"""
+        val n = Wikipedia.deNombres(j, listOf("Sáenz Peña", "Malaver")); assertEquals(setOf("saenz pena"), n.keys); assertEquals("wiki:7", n["saenz pena"]!!.id)
+        val e = Wikipedia.deEfemerides("""{"events":[{"year":1968,"text":"en Buenos Aires (Argentina), el Club Vélez Sarsfield se consagra campeón por primera vez."},{"year":1976,"text":"en Buenos Aires, la dictadura secuestra a un sindicalista argentino muy conocido."}]}""", java.time.LocalDate.of(2026, 12, 29))
+        assertEquals(1, e.size); assertEquals("1968", e[0].titulo); assertTrue(e[0].enlace.endsWith("29_de_diciembre")); assertTrue(e[0].texto, e[0].texto.startsWith("en Buenos Aires, el Club"))
+    }
+
     private fun golpe(s: PaseoService, tipo: Int, ms: Long, vararg v: Float) = s.onSensorChanged(
         org.robolectric.shadows.SensorEventBuilder.newBuilder().setSensor(org.robolectric.shadows.ShadowSensor.newInstance(tipo)).setTimestamp(ms * 1_000_000).setValues(v).build())
 

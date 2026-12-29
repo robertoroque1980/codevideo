@@ -54,6 +54,45 @@ object Wikipedia {
     /** Artículo con ese título exacto (o su redirección). */
     fun titulo(t: String, tipo: Tipo): Hallazgo? = interpretar(String(bajar("$API&titles=${cod(t)}")), tipo, null).firstOrNull()
 
+    /** A quién recuerda cada calle, todas en un solo pedido. La clave es el nombre de la calle, en llano. */
+    fun nombres(calles: List<String>): Map<String, Hallazgo> {
+        val t = calles.map(Explorar::nombrePropio).filter { it.length > 3 }.distinct().take(20)
+        return if (t.isEmpty()) emptyMap() else deNombres(String(bajar("$API&titles=" + t.joinToString("%7C") { cod(it) })), t)
+    }
+    fun deNombres(json: String, pedidos: List<String>): Map<String, Hallazgo> {
+        val q = JSONObject(json).optJSONObject("query") ?: return emptyMap()
+        // Wikipedia responde con el título final: hay que seguir los cambios desde el que se pidió.
+        val pasos = listOf("normalized", "redirects").map { n -> q.optJSONArray(n).let { a -> (0 until (a?.length() ?: 0)).associate { i -> a!!.getJSONObject(i).let { it.getString("from") to it.getString("to") } } } }
+        val porTitulo = interpretar(json, Tipo.CALLE, null).associateBy { it.titulo }
+        return pedidos.mapNotNull { p -> porTitulo[pasos.fold(p) { t, m -> m[t] ?: t }]?.let { Compania.clave(p) to it } }.toMap()
+    }
+
+    /** El resto del artículo, en datos cortos. */
+    fun masDe(h: Hallazgo): List<Hallazgo> {
+        val j = JSONObject(String(bajar("https://es.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1&prop=extracts&explaintext=1&exsectionformat=wiki&titles=${cod(h.titulo)}")))
+        val texto = j.optJSONObject("query")?.optJSONArray("pages")?.optJSONObject(0)?.optString("extract").orEmpty()
+        return Compania.partes(texto).mapIndexed { i, t -> h.copy(id = "${h.id}#$i:${t.hashCode()}", texto = t, foto = null, punto = null, aviso = null) }
+    }
+
+    /** Efemérides del día: se piden una vez y quedan guardadas hasta mañana. */
+    fun efemerides(contexto: Context, hoy: java.time.LocalDate): List<Hallazgo> {
+        val f = File(contexto.cacheDir, "efemerides-$hoy.json")
+        if (!f.exists()) {
+            val b = bajar("https://es.wikipedia.org/api/rest_v1/feed/onthisday/events/%02d/%02d".format(Locale.US, hoy.monthValue, hoy.dayOfMonth))
+            contexto.cacheDir.listFiles { x -> x.name.startsWith("efemerides-") }?.forEach { it.delete() }
+            f.writeBytes(b)
+        }
+        return runCatching { deEfemerides(f.readText(), hoy) }.getOrElse { f.delete(); emptyList() }
+    }
+    fun deEfemerides(json: String, hoy: java.time.LocalDate): List<Hallazgo> {
+        val a = JSONObject(json).getJSONArray("events")
+        return Compania.efemerides((0 until a.length()).map { i ->
+            val e = a.getJSONObject(i); val t = Compania.recortar(e.getString("text")).replaceFirstChar(Char::lowercase)
+            Hallazgo("dia:${hoy.monthValue}-${hoy.dayOfMonth}:${t.hashCode()}", Tipo.DATO, e.optInt("year").toString(), t, "Wikipedia", "https://es.wikipedia.org/wiki/${hoy.dayOfMonth}_de_${MESES[hoy.monthValue - 1]}", "casa")
+        })
+    }
+    private val MESES = listOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+
     fun interpretar(json: String, tipo: Tipo, aca: Punto?): List<Hallazgo> {
         val paginas = JSONObject(json).optJSONObject("query")?.optJSONArray("pages") ?: return emptyList()
         return (0 until paginas.length()).mapNotNull { i ->

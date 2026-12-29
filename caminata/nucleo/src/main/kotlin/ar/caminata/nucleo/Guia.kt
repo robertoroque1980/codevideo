@@ -79,6 +79,22 @@ object Guia {
         .minByOrNull { e -> e.metros + (if (rumbo == null) 0.0 else (1 - abs(e.sentido.por(sentido(rumbo)))) * 25) - if (misma(e.via.nombre, anterior)) 5 else 0 }
         ?.via?.nombre
 
+    /** Entre qué esquinas está. Una esquina es un punto que su calle comparte con otra. Null si falta el trazado o el rumbo. */
+    fun cuadra(aqui: Aqui, vias: List<Via>): Cuadra? {
+        val o = aqui.punto; val g = aqui.rumbo?.let(::sentido) ?: return null
+        val mia = vias.filter { misma(it.nombre, aqui.calle) }
+        val s = mia.mapNotNull { eje(it, o, o) }.minByOrNull { it.metros }?.takeIf { it.metros <= DE_LA_CALLE }?.sentido?.takeIf { abs(it.por(g)) > .7 } ?: return null
+        val voy = if (s.por(g) >= 0) s else s * -1.0
+        val propios = mia.flatMap { it.puntos }.toSet()
+        val esquinas = vias.filter { !misma(it.nombre, aqui.calle) }.flatMap { v -> v.puntos.filter { it in propios }.map { v.nombre to plano(it, o) } }
+            .filter { (_, v) -> abs(voy.cruz(v)) < 40 && v.largo < 400 }.map { (n, v) -> Triple(n, voy.por(v), v) }
+        val sigue = esquinas.filter { it.second > 0 }.minByOrNull { it.second }
+        val antes = esquinas.filter { it.second <= 0 }.maxByOrNull { it.second }
+        if (sigue == null && antes == null) return null
+        // Vale igual en los dos sentidos: volver por la misma cuadra no es una cuadra nueva.
+        return Cuadra("${clave(aqui.calle!!)}/${listOf(antes, sigue).map { it?.first.orEmpty() }.sorted().joinToString("-")}", antes?.second?.let { -it }, sigue?.second, sigue?.first)
+    }
+
     /** "Av. Maipú" → "la avenida Maipú"; "Roque Sáenz Peña" → "la calle Roque Sáenz Peña". */
     fun nombrar(calle: String): String {
         val (tipo, resto) = calle.trim().split(Regex("[. ]+"), 2).let { it[0] to it.getOrNull(1).orEmpty() }

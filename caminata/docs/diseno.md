@@ -112,3 +112,15 @@ https://operations.osmfoundation.org/policies/tiles/
 4. `python3 registro/conectar.py <carpeta>` deja ahí el panel y las reglas ya completos. Publicar esas reglas en Firestore.
 Sin ese archivo, la app no muestra el registro y el panel usa datos de ejemplo.
 Antes de abrirla al público: revisar la ley 25.326, incluida la inscripción de la base.
+
+## Compañía durante el paseo (0.10)
+
+- Cada cuadra tiene algo al empezar y algo antes de la esquina. Nunca se habla mientras se cruza. Sin plano de calles, cada media cuadra.
+- Orden: historia del lugar → a quién recuerda la calle de la esquina → más sobre la calle o el barrio → efeméride del día → curiosidad guardada (`assets/curiosidades.json`, anda sin señal).
+- Los datos cortos no van al álbum, no se repiten entre paseos hasta agotarse y dicen de dónde salen.
+- Tono: siempre positivo. Las efemérides y los artículos pasan por un filtro que saca muertes, guerras, golpes y crímenes.
+- Cuidados al salir y cada tanto, según temperatura, sensación y rayos UV (protector desde 3, como la OMS y los CDC). Son consejos generales: falta la revisión de un profesional de la salud.
+- Sonido de fondo opcional y apagado de entrada, muy bajo; baja más cuando habla la voz.
+  - Bach, Aria de la Suite n.º 3: The USAF Strings, dominio público (Wikimedia Commons, `Air.ogg`).
+  - Chopin, Nocturno op. 9 n.º 2: Musopen, CC0 (`Chopin Nocturne No. 2 in E Flat Major, Op. 9.ogg`).
+  - Pájaros: ambiente de bosque, nille / PDSounds, dominio público (`20090610 0 ambience.ogg`).
