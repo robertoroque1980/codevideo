@@ -63,7 +63,10 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
     private val invitados = mutableSetOf<String>()
     private var buscando = false
     private lateinit var quietud: Quietud
-    private var cuentaPasos = false
+    private var conteo = Conteo(true)
+    private val podometro = Podometro()
+    /** Pasos por movimiento ya anotados en el día. */
+    private var anotados = 0
     private var cierre: Recorrido? = null
     private var pasosEnUltimoPunto = 0
 
@@ -99,9 +102,10 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
                 if (quietud.termino(SystemClock.elapsedRealtime())) { cerrarSolo(); break }
             }
         }
-        if (puedeContar()) sensorDePasos()?.let {
-            getSystemService(SensorManager::class.java).registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
-        }
+        val gestor = getSystemService(SensorManager::class.java)
+        val contador = if (puedeContar()) sensorDePasos() else null
+        conteo = Conteo(contador != null && gestor.registerListener(this, contador, SensorManager.SENSOR_DELAY_UI))
+        gestor.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { gestor.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         if (ubica) escucharUbicacion()
         return START_NOT_STICKY
     }
@@ -124,7 +128,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         actualizar(p)
         quietud.ubicacion(p, l.accuracy.toDouble(), SystemClock.elapsedRealtime())
         // Sin pasos en todo el paseo puede ser un contador que no anda: ahí alcanza con moverse.
-        val pasosDesde = if (cuentaPasos) EnPaseo.pasos - pasosEnUltimoPunto else null
+        val pasosDesde = if (EnPaseo.pasos > 0) EnPaseo.pasos - pasosEnUltimoPunto else null
         if (Recorrido.agrega(EnPaseo.camino.lastOrNull(), p, l.accuracy.toDouble(), pasosDesde)) {
             pasosEnUltimoPunto = EnPaseo.pasos
             EnPaseo.camino += p
@@ -240,9 +244,21 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
     @Deprecated("Lo invocan versiones anteriores a Android 10") override fun onStatusChanged(p: String?, s: Int, e: Bundle?) = Unit
 
     override fun onSensorChanged(e: SensorEvent) {
-        val n = almacen.registrar(e.values[0].toLong())
-        EnPaseo.pasos += n
-        if (n > 0) cuentaPasos = true
+        val n = if (e.sensor.type == Sensor.TYPE_ACCELEROMETER) {
+            val golpes = podometro.agregar(e.timestamp / 1_000_000, e.values[0], e.values[1], e.values[2])
+            if (golpes == 0) return
+            conteo.movimiento(golpes).also { if (it > 0) { almacen.sumar(it); anotados += it } }
+        } else {
+            val lectura = e.values[0].toLong()
+            almacen.registrar(lectura)
+            conteo.contador(lectura).also {
+                if (conteo.confiable) { // Despertó: trae también los que se habían contado por movimiento.
+                    getSystemService(SensorManager::class.java).let { g -> g.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { a -> g.unregisterListener(this, a) } }
+                    if (anotados > 0) { almacen.sumar(-anotados); anotados = 0 }
+                }
+            }
+        }
+        EnPaseo.pasos = conteo.total
         quietud.pasos(n, SystemClock.elapsedRealtime())
     }
 

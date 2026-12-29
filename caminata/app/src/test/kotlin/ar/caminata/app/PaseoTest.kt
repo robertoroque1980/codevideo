@@ -67,4 +67,19 @@ class PaseoTest {
     @Test fun `si sigue de largo retira la propuesta y no insiste`() {
         assertEquals(1, caminar(sur, derecho).size); assertNull(EnPaseo.invitacion)
     }
+
+    private fun golpe(s: PaseoService, tipo: Int, ms: Long, vararg v: Float) = s.onSensorChanged(
+        org.robolectric.shadows.SensorEventBuilder.newBuilder().setSensor(org.robolectric.shadows.ShadowSensor.newInstance(tipo)).setTimestamp(ms * 1_000_000).setValues(v).build())
+
+    @Test fun `si el contador del telefono no responde, cuenta por movimiento, y si despierta no duplica`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val s = Robolectric.buildService(PaseoService::class.java).create().startCommand(0, 1).get()
+        s.poner("conteo", Conteo(true))
+        val a = Almacen(app); fun hoy() = a.pasosPorDia().values.sum()
+        golpe(s, android.hardware.Sensor.TYPE_STEP_COUNTER, 0, 9000f); assertEquals(0, EnPaseo.pasos)
+        for (i in 0 until 3000) golpe(s, android.hardware.Sensor.TYPE_ACCELEROMETER, 5000 + i * 20L, 0f, (9.81 + 2.5 * Math.sin(2 * Math.PI * 1.8 * i / 50.0)).toFloat(), 0f)
+        assertEquals(108.0, EnPaseo.pasos.toDouble(), 6.0); assertEquals(EnPaseo.pasos, hoy())
+        golpe(s, android.hardware.Sensor.TYPE_STEP_COUNTER, 70_000, 9120f); assertEquals(120, EnPaseo.pasos); assertEquals(120, hoy())
+        s.onDestroy()
+    }
 }

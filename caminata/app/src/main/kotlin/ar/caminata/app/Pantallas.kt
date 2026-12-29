@@ -121,7 +121,7 @@ fun Marco(actual: Solapa, alCambiar: (Solapa) -> Unit, contenido: @Composable (D
 @Composable
 fun PantallaHoy(
     clima: EstadoClima, porDia: Map<LocalDate, Int>, hoy: LocalDate, descubiertas: Int,
-    haySensor: Boolean, enCurso: Boolean, alSalir: () -> Unit,
+    avisoPasos: String?, enCurso: Boolean, alSalir: () -> Unit,
 ) = Column(Modifier.fillMaxSize().statusBarsPadding()) {
     // El botón queda siempre a la vista, aunque la letra del teléfono sea gigante.
     BoxWithConstraints(Modifier.weight(1f).desvanece()) {
@@ -157,8 +157,8 @@ fun PantallaHoy(
                             T("$pct%", Letra.nota, true)
                         }
                         Spacer(Modifier.width(Esp.uno))
-                        if (haySensor) Column { T(pasos.lindo(), Letra.titular); Nota("pasos hoy. Su meta: ${meta.lindo()}") }
-                        else T("Este teléfono no puede contar pasos.")
+                        if (pasos > 0 || avisoPasos == null) Column { T(pasos.lindo(), Letra.titular); Nota("pasos hoy. Su meta: ${meta.lindo()}") }
+                        else Nota(avisoPasos)
                     }
                     Nota((if (descubiertas > 0) (if (descubiertas == 1) "Ya descubrió 1 historia. " else "Ya descubrió $descubiertas historias. ") else "") + avisoClima(clima))
                 }
@@ -334,7 +334,7 @@ fun PantallaAlbum(album: List<Hallazgo>, hablando: Boolean, hayVoz: Boolean, alE
     }
 
 @Composable
-fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alMisDatos: (() -> Unit)? = null, alVerFuente: (String) -> Unit) =
+fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alMisDatos: (() -> Unit)? = null, avisoPasos: String? = null, alPermiso: (() -> Unit)? = null, alVerFuente: (String) -> Unit) =
     Column(Modifier.fillMaxSize().statusBarsPadding().desvanece().verticalScroll(rememberScrollState()).padding(Esp.uno, Esp.medio, Esp.uno, Esp.dos), verticalArrangement = Arrangement.spacedBy(Esp.uno)) {
         val luz = LocalLuz.current
         Vidrio(Modifier.fillMaxWidth()) {
@@ -342,7 +342,9 @@ fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alMisDatos: (() -
                 Column {
                     T("Mis pasos", fuerte = true, color = luz.suave)
                     Row(verticalAlignment = Alignment.Bottom) { T((porDia[hoy] ?: 0).lindo(), Letra.cifra); Spacer(Modifier.width(Esp.medio)); T("hoy", modifier = Modifier.padding(bottom = Esp.medio)) }
+                    avisoPasos?.let { T(it) }
                 }
+                alPermiso?.let { BotonGrande("Dar el permiso", alTocar = it) }
                 val dias = (6L downTo 0L).map { hoy.minusDays(it) }
                 val tope = maxOf(dias.maxOf { porDia[it] ?: 0 }, 1)
                 Row(Modifier.fillMaxWidth().capa().padding(Esp.medio, Esp.uno), verticalAlignment = Alignment.Bottom) {

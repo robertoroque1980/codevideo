@@ -109,11 +109,11 @@ class PantallasTest {
         reloj.idle(); assertFalse("al terminar vuelve el botón Escuchar", Voz.hablando)
         Voz.callar()
     }
-    @Test fun hoy() = foto("2-hoy") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
+    @Test fun hoy() = foto("2-hoy") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, null, false) {} } }
     private val atardecer = Luz.de(Sol(3.0, .97), .3, .3f, false)
     private val noche = Luz.de(Sol(-30.0, 1.0), .4, .1f, false)
-    @Test fun hoyAtardecer() = foto("2b-hoy-atardecer", atardecer) { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
-    @Test fun hoyNoche() = foto("2c-hoy-noche", noche) { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
+    @Test fun hoyAtardecer() = foto("2b-hoy-atardecer", atardecer) { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, null, false) {} } }
+    @Test fun hoyNoche() = foto("2c-hoy-noche", noche) { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, null, false) {} } }
     @Test fun misPasosNoche() = foto("6c-pasos-noche", noche) { Marco(Solapa.PASOS, {}) { PantallaPasos(pasos, hoy) {} } }
     @Test fun registroNoche() = foto("1d-registro-noche", noche) { PantallaRegistro(null, { _, _, _ -> }, {}) }
     @Test fun historiaConFoto() {
@@ -147,9 +147,10 @@ class PantallasTest {
     @Test fun historia() = foto("4-historia") { PantallaHistoria(locales.first { it.id == "local:provincias" }, false, true, {}, {}, {}) }
     @Test fun album() = foto("5-album") { Marco(Solapa.ALBUM, {}) { PantallaAlbum(locales.drop(3), false, true, {}, {}) {} } }
     @Test @Config(sdk = [34], qualifiers = "w400dp-h1500dp-xhdpi") fun misPasosEntera() = foto("6d-pasos-entera") { Marco(Solapa.PASOS, {}) { PantallaPasos(pasos, hoy) {} } }
+    @Test fun misPasosSinPermiso() = foto("6e-pasos-sin-permiso") { Marco(Solapa.PASOS, {}) { PantallaPasos(emptyMap(), hoy, avisoPasos = "Falta un permiso para contar sus pasos.", alPermiso = {}) {} } }
     @Test fun misPasos() = foto("6-pasos") { Marco(Solapa.PASOS, {}) { PantallaPasos(pasos, hoy) {} } }
     @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)
-    fun letraGigante() = foto("7-hoy-letra-gigante") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
+    fun letraGigante() = foto("7-hoy-letra-gigante") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, null, false) {} } }
 
     @Test fun `el almacen suma y sobrevive a reabrir`() {
         val dia = LocalDate.of(2026, 1, 5)
@@ -225,7 +226,7 @@ class PantallasTest {
     }
     @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)
     fun `el boton de salir queda a la vista con letra gigante en un telefono chico`() {
-        regla.setContent { Tema { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } } }
+        regla.setContent { Tema { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, null, false) {} } } }
         regla.onNodeWithText("Salir a caminar").assertIsDisplayed()
     }
 }

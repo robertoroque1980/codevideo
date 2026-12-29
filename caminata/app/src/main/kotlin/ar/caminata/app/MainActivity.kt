@@ -21,6 +21,7 @@ import ar.caminata.nucleo.Hallazgo
 import ar.caminata.nucleo.Recorrido
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -61,11 +62,9 @@ private fun App() {
     LaunchedEffect(EnPaseo.activo, sinPermiso) {
         dueno.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             sinPermiso = !contexto.puedeContar()
-            while (true) {
-                if (!EnPaseo.activo) leerContador(contexto)?.let { almacen.registrar(it) }
-                pasos = almacen.pasosPorDia()
-                delay(4_000)
-            }
+            // Durante el paseo los anota el servicio.
+            if (!EnPaseo.activo) launch { escucharContador(contexto) { almacen.registrar(it); pasos = almacen.pasosPorDia() } }
+            while (true) { pasos = almacen.pasosPorDia(); delay(4_000) }
         }
     }
     LaunchedEffect(Unit) {
@@ -115,6 +114,12 @@ private fun App() {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.toTypedArray())
     }
+    val avisoPasos = when {
+        sinPermiso -> "Falta un permiso para contar sus pasos."
+        contexto.sensorDePasos() == null -> "Este teléfono no trae contador de pasos. Se cuentan solo durante el paseo, de forma aproximada."
+        else -> null
+    }
+    val darPermiso = if (sinPermiso) ({ contexto.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", contexto.packageName, null))) }) else null
     val verFuente = { url: String -> runCatching { contexto.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }; Unit }
 
     val escucharTodo = { hs: List<Hallazgo> -> if (Voz.hablando) Voz.callar() else Voz.decir(contexto, hs.map { "${it.titulo}. ${it.texto}" }) }
@@ -154,10 +159,10 @@ private fun App() {
         )
         else -> Marco(solapa, { solapa = it }) { barra ->
             when (solapa) {
-                Solapa.HOY -> PantallaHoy(clima, pasos, LocalDate.now(), album.size, contexto.sensorDePasos() != null, EnPaseo.activo, salir)
+                Solapa.HOY -> PantallaHoy(clima, pasos, LocalDate.now(), album.size, avisoPasos, EnPaseo.activo, salir)
                 Solapa.ALBUM -> PantallaAlbum(album, Voz.hablando, Voz.disponible, { escucharTodo(album) }, { Voz.probarOtra(contexto) }) { abierta = it }
                 Solapa.MAPA -> PantallaMapa(EnPaseo.aca, recorridos, if (EnPaseo.activo) EnPaseo.camino else emptyList(), album, barra) { abierta = it }
-                Solapa.PASOS -> PantallaPasos(pasos, LocalDate.now(), if (Registro.activo) ({ registro = true }) else null, verFuente)
+                Solapa.PASOS -> PantallaPasos(pasos, LocalDate.now(), if (Registro.activo) ({ registro = true }) else null, avisoPasos, darPermiso, verFuente)
             }
         }
     } }

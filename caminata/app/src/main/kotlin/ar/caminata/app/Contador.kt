@@ -18,7 +18,7 @@ import kotlin.coroutines.resume
 fun Context.tiene(permiso: String) = ContextCompat.checkSelfPermission(this, permiso) == PackageManager.PERMISSION_GRANTED
 fun Context.puedeContar() = Build.VERSION.SDK_INT < 29 || tiene(Manifest.permission.ACTIVITY_RECOGNITION)
 fun Context.sensorDePasos(): Sensor? =
-    getSystemService(SensorManager::class.java).getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+    getSystemService(SensorManager::class.java).let { it.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: it.getDefaultSensor(Sensor.TYPE_STEP_COUNTER, true) }
 
 /** Dónde estuvo el teléfono hace poco, si ya hay permiso. No enciende el GPS: solo lee lo último que se supo. */
 @android.annotation.SuppressLint("MissingPermission")
@@ -34,7 +34,7 @@ suspend fun leerContador(contexto: Context): Long? {
     if (!contexto.puedeContar()) return null
     val sensor = contexto.sensorDePasos() ?: return null
     val gestor = contexto.getSystemService(SensorManager::class.java)
-    return withTimeoutOrNull(5_000) {
+    return withTimeoutOrNull(30_000) {
         suspendCancellableCoroutine { cont ->
             val oyente = object : SensorEventListener {
                 override fun onSensorChanged(e: SensorEvent) {
@@ -47,6 +47,22 @@ suspend fun leerContador(contexto: Context): Long? {
             cont.invokeOnCancellation { gestor.unregisterListener(oyente) }
         }
     }
+}
+
+/**
+ * Escucha el contador sin cortar mientras la app está a la vista. Hay teléfonos que entregan los pasos juntos y con
+ * demora: preguntar de a ratos cortos podía no recibir nunca el dato.
+ */
+suspend fun escucharContador(contexto: Context, alContar: (Long) -> Unit) {
+    if (!contexto.puedeContar()) return
+    val sensor = contexto.sensorDePasos() ?: return
+    val gestor = contexto.getSystemService(SensorManager::class.java)
+    val oyente = object : SensorEventListener {
+        override fun onSensorChanged(e: SensorEvent) = alContar(e.values[0].toLong())
+        override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
+    }
+    try { gestor.registerListener(oyente, sensor, SensorManager.SENSOR_DELAY_UI); kotlinx.coroutines.awaitCancellation() }
+    finally { gestor.unregisterListener(oyente) }
 }
 
 /** Anota los pasos del día aunque la app esté cerrada. */

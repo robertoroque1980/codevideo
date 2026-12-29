@@ -123,6 +123,11 @@ class Almacen(contexto: Context) {
             nuevos
         }
 
+    /** Ajusta el día con pasos que no vinieron del contador del teléfono; negativo para descontar los que ese contador ya trae. */
+    fun sumar(n: Int, hoy: LocalDate = LocalDate.now()) = synchronized(candado) {
+        prefs.edit(commit = true) { putInt("dia_$hoy", (prefs.getInt("dia_$hoy", 0) + n).coerceAtLeast(0)) }
+    }
+
     fun guardar(r: Recorrido) = runCatching {
         val a = JSONArray(); r.puntos.forEach { a.put(it.lat).put(it.lon) }
         File(carpeta, "${r.id}.json").writeText(JSONObject().put("pasos", r.pasos).put("minutos", r.minutos).put("puntos", a).toString())
