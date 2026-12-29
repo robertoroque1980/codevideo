@@ -1,7 +1,13 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+// Datos del proyecto de Firebase, fuera del repositorio público. Sin el archivo, la app se arma sin registro.
+val firebase = Properties().apply {
+    rootProject.file("registro/firebase.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 android {
     namespace = "ar.caminata.app"
@@ -10,12 +16,15 @@ android {
         applicationId = "ar.caminata.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
+        buildConfigField("String", "PROYECTO", "\"${firebase.getProperty("proyecto", "")}\"")
+        buildConfigField("String", "CONTACTO", "\"${firebase.getProperty("contacto", "")}\"")
+        buildConfigField("String", "CLAVE", "\"${firebase.getProperty("clave", "")}\"")
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 dependencies {

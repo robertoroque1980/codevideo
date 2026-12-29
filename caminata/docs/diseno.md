@@ -1,4 +1,6 @@
-# Salgo a caminar — diseño
+# Andares — diseño
+
+Creada por Roberto Roqué. Hasta la versión 0.5 se llamó "Salgo a caminar".
 
 App Android gratuita, sin fines comerciales, para que personas de más de 70–75 años caminen más.
 **Idea central: la persona camina por donde quiere y la app le cuenta lo que hay ahí.** Lo demás acompaña.
@@ -86,7 +88,8 @@ https://operations.osmfoundation.org/policies/tiles/
 
 ## Conectar el registro
 1. Crear el proyecto en Firebase, plan Spark, con Firestore y Authentication (correo y contraseña).
-2. Crear el usuario administrador y poner su UID en `registro/firestore.rules`; publicar esas reglas.
-3. Completar `PROYECTO` y `CLAVE` en `Registro.kt` y en `registro/panel.html`. Mientras estén vacíos, la app no muestra el registro
-   y el panel usa datos de ejemplo.
-Antes de abrirla al público: indicar en la app quién es el responsable de los datos y cómo contactarlo, y revisar la ley 25.326.
+2. Crear el usuario administrador y anotar su UID.
+3. Crear `registro/firebase.properties` (no se versiona: el repositorio es público) con `proyecto`, `clave`, `administrador` y `contacto` (mail que se muestra en la app).
+4. `python3 registro/conectar.py <carpeta>` deja ahí el panel y las reglas ya completos. Publicar esas reglas en Firestore.
+Sin ese archivo, la app no muestra el registro y el panel usa datos de ejemplo.
+Antes de abrirla al público: revisar la ley 25.326, incluida la inscripción de la base.

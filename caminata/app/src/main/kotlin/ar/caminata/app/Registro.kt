@@ -15,10 +15,10 @@ data class Persona(val id: String, val nombre: String, val edad: Int, val zona: 
  * eso lo hacen cumplir las reglas de `registro/firestore.rules`.
  */
 object Registro {
-    // Datos del proyecto de Firebase. No son secretos. Vacíos = el registro no aparece en la app.
-    private const val PROYECTO = ""
-    private const val CLAVE = ""
-    const val VERSION = "0.5"
+    // Salen de registro/firebase.properties. Vacíos = el registro no aparece en la app.
+    private const val PROYECTO = BuildConfig.PROYECTO
+    private const val CLAVE = BuildConfig.CLAVE
+    const val VERSION = BuildConfig.VERSION_NAME
     val activo get() = PROYECTO.isNotEmpty() && CLAVE.isNotEmpty()
 
     /** Manda lo que falte. Sin conexión queda pendiente para la próxima vez que se abra la app. */

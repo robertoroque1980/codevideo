@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Salgo a caminar: registro</title>
+<title>Andares: registro</title>
 <style>
 :root{--tinta:#1c2b22;--oliva:#2d4a2b;--niebla:#e9f2f3;--sol:#f3b431;--suave:#4c5a51;--linea:#cbd8d5}
 *{box-sizing:border-box}body{margin:0;background:var(--niebla);color:var(--tinta);font:17px/1.5 system-ui,sans-serif}
@@ -14,7 +14,7 @@ button.simple{background:none;color:#9a3320;padding:8px}:focus-visible{outline:3
 .tabla{overflow-x:auto;background:#fff;border-radius:8px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--linea);white-space:nowrap}
 th{color:var(--suave);font-weight:600}td.n{font-variant-numeric:tabular-nums}form{display:grid;gap:12px;max-width:360px;margin-top:24px}label{display:grid;gap:4px}
 </style></head><body><main>
-<h1>Salgo a caminar</h1><p class="nota">Registro de personas</p>
+<h1>Andares</h1><p class="nota">Registro de personas</p>
 <p class="aviso" id="ejemplo" hidden>Datos de ejemplo. Todavía no está conectado a la base real.</p>
 <form id="entrar" hidden><label>Mail de administrador<input id="mail" type="email" autocomplete="username" required></label>
 <label>Contraseña<input id="clave" type="password" autocomplete="current-password" required></label><button>Entrar</button></form>
@@ -25,6 +25,7 @@ th{color:var(--suave);font-weight:600}td.n{font-variant-numeric:tabular-nums}for
 <h2>Personas</h2><div class="barra"><input id="buscar" type="search" placeholder="Buscar nombre o zona" aria-label="Buscar nombre o zona"><button id="bajar">Descargar planilla</button></div>
 <div class="tabla"><table><thead><tr><th>Nombre<th>Edad<th>Zona<th>Se registró<th>Último uso<th>Versión<th></tr></thead><tbody id="filas"></tbody></table></div>
 <p class="nota" id="vacio" hidden>No hay personas para mostrar.</p></section>
+<p class="nota" style="margin-top:40px">Creada por Roberto Roqué</p>
 </main><script>
 // Datos del proyecto de Firebase. No son secretos: la lectura la protegen las reglas de la base.
 const PROYECTO = "", CLAVE = "";

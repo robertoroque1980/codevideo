@@ -306,7 +306,11 @@ fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alMisDatos: (() -
         }
         T("Son resultados de grupos estudiados, no una promesa para cada persona. No reemplaza a su médico.", 18.sp, color = Pal.textoSuave)
         if (alMisDatos != null) TextButton(alMisDatos, Modifier.fillMaxWidth().heightIn(min = 60.dp)) { T("Mis datos", 22.sp, true, Pal.oliva) }
+        Firma()
     }
+
+@Composable
+private fun Firma() = T("Andares, creada por Roberto Roqué", 18.sp, color = Pal.textoSuave)
 
 @Composable
 fun PantallaBienvenida(alSeguir: () -> Unit) =
@@ -314,12 +318,13 @@ fun PantallaBienvenida(alSeguir: () -> Unit) =
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Escena(Cielo.SOL, Modifier.fillMaxWidth().height(230.dp))
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                T("Camine y descubra su barrio", 34.sp, true)
+                Column { T("Andares", 24.sp, true, Pal.teja); T("Camine y descubra su barrio", 34.sp, true) }
                 listOf("zapatilla" to "Calzado cómodo", "agua" to "Lleve agua", "frenar" to "Si le duele el pecho, se marea o le falta el aire, pare y pida ayuda").forEach { (s, t) ->
                     Row(verticalAlignment = Alignment.CenterVertically) { Signo(s, Modifier.size(58.dp)); Spacer(Modifier.width(18.dp)); T(t, 23.sp) }
                 }
                 T("Si hace mucho que no camina, consulte antes a su médico.", 20.sp, color = Pal.textoSuave)
                 T("Para contarle su barrio, la app consulta a Google, Wikipedia y OpenStreetMap por el lugar donde está. La voz también puede venir de Google por internet. Sus pasos y recorridos quedan solo en este teléfono.", 18.sp, color = Pal.textoSuave)
+                Firma()
             }
         }
         Box(Modifier.padding(20.dp)) { BotonGrande("Empezar", alTocar = alSeguir) }
@@ -351,8 +356,8 @@ fun PantallaRegistro(persona: Persona?, alGuardar: (String, Int, String) -> Unit
             Campo("Su barrio", zona, palabras.copy(imeAction = ImeAction.Done)) { zona = it.take(40) }
             if (falta.isNotEmpty()) T(falta, 22.sp, true, Pal.teja)
             T(
-                "Si acepta, quien hace esta app verá su nombre, edad, barrio, el día en que se registró, el último día que la usó y la versión. " +
-                    "Es para saber cuántas personas la usan y mejorarla. No se envían sus pasos ni por dónde camina. Puede borrarlo cuando quiera en Pasos, Mis datos.",
+                "Si acepta, Roberto Roqué, creador de Andares, verá su nombre, edad, barrio, el día en que se registró, el último día que la usó y la versión. " +
+                    "Es para saber cuántas personas la usan y mejorarla. No se envían sus pasos ni por dónde camina. Puede borrarlo cuando quiera en Pasos, Mis datos." + if (BuildConfig.CONTACTO.isEmpty()) "" else " Consultas: ${BuildConfig.CONTACTO}",
                 19.sp, color = Pal.textoSuave,
             )
             if (alBorrar != null) TextButton(alBorrar, Modifier.fillMaxWidth().heightIn(min = 60.dp)) { T("Borrar mis datos", 22.sp, true, Pal.teja) }
