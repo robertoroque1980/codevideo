@@ -41,6 +41,8 @@ object EnPaseo {
     var lugar by mutableStateOf<Lugar?>(null)
     var aca by mutableStateOf<Punto?>(null)
     var historia by mutableStateOf<Hallazgo?>(null)
+    /** El desvío que le propuso, con la indicación al momento. */
+    var invitacion by mutableStateOf<Hallazgo?>(null)
     var deEstePaseo by mutableStateOf<List<Hallazgo>>(emptyList())
 }
 
@@ -51,7 +53,14 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
     private var bloqueo: PowerManager.WakeLock? = null
     private var ultimaBusqueda: Punto? = null
     private var ultimaHistoria: Punto? = null
+    private var momentoHistoria = 0L
+    private var ultimaInvitacion: Punto? = null
+    /** La calle por la que le propuso doblar, hasta que se confirma que fue. */
+    private var calleInvitada: String? = null
     private var pendientes: List<Hallazgo> = emptyList()
+    private var vias: List<Via> = emptyList()
+    private val marcha = Marcha()
+    private val invitados = mutableSetOf<String>()
     private var buscando = false
     private lateinit var quietud: Quietud
     private var cuentaPasos = false
@@ -75,7 +84,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         ServiceCompat.startForeground(this, 1, aviso(), tipo)
         almacen = Almacen(this)
         historias = cargarHistorias(this)
-        EnPaseo.pasos = 0; EnPaseo.lugar = null; EnPaseo.aca = null; EnPaseo.historia = null; EnPaseo.deEstePaseo = emptyList()
+        EnPaseo.pasos = 0; EnPaseo.lugar = null; EnPaseo.aca = null; EnPaseo.historia = null; EnPaseo.deEstePaseo = emptyList(); EnPaseo.invitacion = null
         EnPaseo.camino = emptyList(); EnPaseo.inicio = System.currentTimeMillis()
         EnPaseo.estado = if (ubica) Busqueda.ESPERANDO_GPS else Busqueda.SIN_UBICACION
         EnPaseo.activo = true
@@ -111,6 +120,8 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         if (!l.hasAccuracy() || l.accuracy > Explorar.PRECISION_MAXIMA) return
         val p = Punto(l.latitude, l.longitude)
         EnPaseo.aca = p
+        marcha.agregar(p, l.accuracy.toDouble())
+        actualizar(p)
         quietud.ubicacion(p, l.accuracy.toDouble(), SystemClock.elapsedRealtime())
         // Sin pasos en todo el paseo puede ser un contador que no anda: ahí alcanza con moverse.
         val pasosDesde = if (cuentaPasos) EnPaseo.pasos - pasosEnUltimoPunto else null
@@ -131,7 +142,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         EnPaseo.estado = Busqueda.BUSCANDO
         tareas.launch {
             val contados = almacen.album().map { it.id }.toSet()
-            val r = withContext(Dispatchers.IO) { runCatching { Buscador.buscar(this@PaseoService, historias, p, contados) }.getOrNull() }
+            val r = withContext(Dispatchers.IO) { runCatching { Buscador.buscar(this@PaseoService, historias, p, marcha.rumbo, contados, lejos = pedida) }.getOrNull() }
             buscando = false
             if (r == null || !r.huboRed) {
                 ultimaBusqueda = null // Para reintentar cuando vuelva la conexión.
@@ -139,37 +150,87 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
                 return@launch
             }
             r.lugar?.let { EnPaseo.lugar = it }
-            pendientes = r.hallazgos
-            EnPaseo.estado = if (pendientes.isEmpty()) Busqueda.NADA else Busqueda.LISTO
-            if (pedida) contar() else contarSiCorresponde(p)
+            vias = r.vias
+            // Lo que ya se conocía y sigue cerca no se pierde por una búsqueda nueva.
+            pendientes = (r.hallazgos + pendientes.filter { h -> h.punto?.let { Explorar.metros(it, p) < 400 } == true })
+                .distinctBy { it.id }.filter { it.id !in contados }
+            // Mientras buscaba siguió caminando: vale dónde está ahora.
+            val ahora = EnPaseo.aca ?: p
+            EnPaseo.estado = Busqueda.NADA
+            actualizar(ahora)
+            if (pedida) contarLoMasCercano() else contarSiCorresponde(ahora)
         }
     }
 
-    /**
-     * Sola, la app cuenta algo cada tanto y nunca se interrumpe a sí misma. Una historia abierta en pantalla
-     * no frena la siguiente: el teléfono suele ir en el bolsillo.
-     */
-    private fun contarSiCorresponde(p: Punto) {
-        if (!Voz.hablando && Explorar.puedeContar(ultimaHistoria, p)) contar()
+    private fun aqui(p: Punto) = EnPaseo.lugar.let { Aqui(p, marcha.rumbo, it?.calle, it?.numero) }
+
+    /** Con cada lectura del GPS: por qué calle va, y dónde queda cada cosa desde este punto. */
+    private fun actualizar(p: Punto) {
+        val antes = EnPaseo.lugar
+        Guia.calleEn(p, marcha.rumbo, vias, antes?.calle)?.let { c ->
+            if (!Guia.misma(c, antes?.calle)) EnPaseo.lugar = Lugar(c, null, antes?.zonas.orEmpty()) // Dobló: la altura de la otra calle ya no vale.
+        }
+        val a = aqui(p)
+        if (EnPaseo.estado == Busqueda.NADA || EnPaseo.estado == Busqueda.LISTO)
+            EnPaseo.estado = if (Guia.deAca(pendientes, a, vias).isEmpty()) Busqueda.NADA else Busqueda.LISTO
+        // Siguió de largo o se alejó: la propuesta se retira sin decir nada.
+        EnPaseo.invitacion = EnPaseo.invitacion?.let { h ->
+            Guia.ubicar(h, a, vias)?.takeIf { it.donde != Donde.ATRAS && it.metros <= 600 }?.let { h.copy(donde = it.frase) }
+        }
+        EnPaseo.historia?.let { h -> Guia.ubicar(h, a, vias)?.let { u -> if (u.frase != h.donde) EnPaseo.historia = h.copy(donde = u.frase) } }
     }
 
-    private fun contar() {
-        val h = (pendientes.firstOrNull() ?: return).let { it.copy(punto = it.punto ?: EnPaseo.aca) }
-        pendientes = pendientes.drop(1)
+    /**
+     * Sola, la app habla únicamente del lugar por donde va pasando. Lo que falta para llegar no se anuncia, salvo un
+     * desvío cuando se juntaron varias cosas: se dice entero, con la esquina cerca, para no tener que mirar el teléfono.
+     */
+    private fun contarSiCorresponde(p: Punto) {
+        if (Voz.hablando) return
+        val a = aqui(p)
+        val deAca = Guia.deAca(pendientes, a, vias)
+        val llego = EnPaseo.invitacion?.let { i -> deAca.firstOrNull { it.id == i.id } }
+        if (llego != null) { contar(llego, llego = true); return }
+        val propuesta = EnPaseo.invitacion
+        if (propuesta != null) calleInvitada?.let { c -> Guia.confirmar(propuesta, c, a, vias) }?.let { calleInvitada = null; Voz.decir(this, it); return }
+        if (Guia.puedeContar(ultimaHistoria, p, deAca, (SystemClock.elapsedRealtime() - momentoHistoria) / 1000)) { contar(deAca.first()); return }
+        if (propuesta != null || ultimaInvitacion?.let { Explorar.metros(it, p) < Guia.METROS_ENTRE_INVITACIONES } == true) return
+        val i = Guia.invitar(pendientes, a, vias, invitados) ?: return
+        invitados += i.hallazgo.id
+        ultimaInvitacion = p; calleInvitada = i.desvio.calle
+        EnPaseo.invitacion = i.hallazgo.copy(donde = Guia.ubicar(i.hallazgo, a, vias)?.frase)
+        Voz.decir(this, Guia.invitacion(i, a))
+    }
+
+    private fun contarLoMasCercano() {
+        val a = aqui(EnPaseo.aca ?: return)
+        (Guia.deAca(pendientes, a, vias).firstOrNull() ?: Guia.alrededor(pendientes, a, vias).firstOrNull()?.first)?.let(::contar)
+            ?: run { EnPaseo.estado = Busqueda.NADA }
+    }
+
+    private fun contar(h: Hallazgo, llego: Boolean = false) {
+        val p = EnPaseo.aca ?: return
+        val a = aqui(p)
+        val frase = Guia.presentar(h, a, vias)
+        pendientes = pendientes.filter { it.id != h.id }
         if (pendientes.isEmpty()) EnPaseo.estado = Busqueda.NADA
-        ultimaHistoria = EnPaseo.aca
-        almacen.guardar(h)
-        EnPaseo.deEstePaseo = listOf(h) + EnPaseo.deEstePaseo
-        EnPaseo.historia = h
+        ultimaHistoria = p; momentoHistoria = SystemClock.elapsedRealtime()
+        // En el álbum queda la dirección: "a su derecha" solo tiene sentido en el momento.
+        val direccion = if (h.tipo == Tipo.ZONA) null else (h.calle ?: a.calle)?.let { Guia.direccion(it, h.altura) }
+        val guardado = h.copy(punto = h.punto ?: p, donde = direccion)
+        almacen.guardar(guardado)
+        EnPaseo.deEstePaseo = listOf(guardado) + EnPaseo.deEstePaseo
+        EnPaseo.historia = guardado.copy(donde = Guia.ubicar(h, a, vias)?.frase ?: direccion)
+        if (EnPaseo.invitacion?.id == h.id) EnPaseo.invitacion = null
         getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 400, 200, 400), -1))
-        Voz.decir(this, listOfNotNull(Explorar.lejania(h.metros), h.titulo, h.texto).joinToString(". "))
+        Voz.decir(this, if (llego) "Llegó. $frase. Si quiere, pare unos minutos y escuche. ${h.texto}" else "$frase. ${h.texto}")
     }
 
     /** Botón "¿Qué hay por acá?": lo que quede por contar, o una búsqueda nueva. */
     private fun preguntar() {
         val p = EnPaseo.aca
         if (p == null) { EnPaseo.estado = if (tiene(Manifest.permission.ACCESS_FINE_LOCATION)) Busqueda.ESPERANDO_GPS else Busqueda.SIN_UBICACION; return }
-        if (pendientes.isNotEmpty()) contar() else buscar(p, pedida = true)
+        val a = aqui(p)
+        if (Guia.deAca(pendientes, a, vias).isNotEmpty() || Guia.alrededor(pendientes, a, vias).isNotEmpty()) contarLoMasCercano() else buscar(p, pedida = true)
     }
 
     override fun onProviderEnabled(p: String) { if (EnPaseo.estado == Busqueda.SIN_UBICACION) EnPaseo.estado = Busqueda.ESPERANDO_GPS }

@@ -1,0 +1,70 @@
+package ar.caminata.app
+
+import android.Manifest
+import android.app.Application
+import android.location.Location
+import androidx.test.core.app.ApplicationProvider
+import ar.caminata.nucleo.*
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
+
+/** Una caminata entera, paso a paso, por un plano de prueba: qué dice la app y cuándo. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PaseoTest {
+    private fun p(x: Int, y: Int) = Punto(-34.51 + y / 111_195.0, -58.49 + x / (111_195.0 * Math.cos(Math.toRadians(34.51))))
+    private val vias = listOf(
+        Via("Córdoba", listOf(p(-300, 0), p(0, 0), p(100, 0), p(400, 0))),
+        Via("Francisco Borges", listOf(p(100, 300), p(100, 0), p(100, -400))),
+    )
+    private fun lugar(id: String, x: Int, y: Int, calle: String, altura: Int) = Hallazgo(id, Tipo.LUGAR, id, "Texto de $id. ".repeat(5), "f", "https://x", "casa", punto = p(x, y), calle = calle, altura = altura)
+    private fun PaseoService.poner(campo: String, v: Any?) = PaseoService::class.java.getDeclaredField(campo).apply { isAccessible = true }.set(this, v)
+
+    private fun caminar(lugares: List<Hallazgo>, camino: List<Punto>): List<String> {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        val s = Robolectric.buildService(PaseoService::class.java).create().startCommand(0, 1).get()
+        EnPaseo.lugar = Lugar("Córdoba", 2900, listOf("Olivos")); EnPaseo.estado = Busqueda.NADA
+        s.poner("vias", vias); s.poner("pendientes", lugares)
+        val paso = mutableListOf<String>(); var antes: Pair<String?, String?> = null to null
+        camino.forEach { q ->
+            s.poner("ultimaBusqueda", q) // Sin red: se prueba solo la guía.
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(5)); Voz.callar()
+            s.onLocationChanged(Location("gps").apply { latitude = q.lat; longitude = q.lon; accuracy = 6f })
+            val ahora = EnPaseo.historia?.id to EnPaseo.invitacion?.id
+            if (ahora.second != null && ahora.second != antes.second) paso += "propone ${ahora.second}"
+            if (ahora.first != null && ahora.first != antes.first) paso += "cuenta ${ahora.first}: ${EnPaseo.historia!!.donde}"
+            antes = ahora
+        }
+        s.onDestroy()
+        return paso
+    }
+    private val derecho = (-150..350 step 7).map { p(it, 2) }
+
+    @Test fun `caminando derecho cuenta cada cosa al pasar y no antes`() = assertEquals(
+        listOf(
+            "cuenta uno: Acá, sobre la calle Córdoba, a la altura del 2800, a su izquierda",
+            "cuenta dos: Acá, sobre la calle Córdoba, a la altura del 3100, a su derecha",
+        ),
+        caminar(listOf(lugar("dos", 250, -15, "Córdoba", 3150), lugar("uno", 0, 15, "Córdoba", 2850), lugar("lejos", 115, -300, "Francisco Borges", 1200)), derecho).map { it.substringBefore(", apenas") },
+    )
+
+    private val sur = listOf(lugar("casa", 115, -300, "Francisco Borges", 1200), lugar("b", 115, -340, "Francisco Borges", 1240), lugar("c", 85, -320, "Francisco Borges", 1231), lugar("d", 115, -200, "Francisco Borges", 1100))
+
+    @Test fun `si se junta mucho propone doblar, y al llegar lo cuenta`() {
+        val r = caminar(sur, (-150..98 step 7).map { p(it, 2) } + (0..340 step 7).map { p(100, -it) } + List(20) { p(100, -340) })
+        assertTrue(r.toString(), r[0].startsWith("propone")); assertEquals(r.toString(), 1, r.count { it.startsWith("propone") })
+        assertEquals(r.toString(), setOf("casa", "b", "c", "d"), r.drop(1).map { it.removePrefix("cuenta ").substringBefore(":") }.toSet())
+        assertTrue(r.toString(), r.drop(1).all { "Acá, " in it && "Francisco Borges" in it })
+    }
+    @Test fun `si sigue de largo retira la propuesta y no insiste`() {
+        assertEquals(1, caminar(sur, derecho).size); assertNull(EnPaseo.invitacion)
+    }
+}

@@ -1,6 +1,6 @@
 [
   {"id":"corrientes-estacion","titulo":"El primer tren de Olivos","dibujo":"tren","calles":["corrientes"],"zonas":["olivos","vicente lopez"],
-   "texto":"Donde las vías cruzan la calle Corrientes empezó todo. El 22 de junio de 1863 el Ferrocarril del Norte habilitó acá su estación, y la llamó Los Olivos.",
+   "texto":"Donde las vías cruzan la calle Corrientes empezó todo. El 22 de junio de 1863 el Ferrocarril del Norte habilitó ahí su estación, y la llamó Los Olivos.",
    "fuente":"Centro Histórico Vicente López","enlace":"https://historiadevicentelopez.blogspot.com/p/blog-page_19.html"},
   {"id":"corrientes-escuela","titulo":"La Escuela Nº 1","dibujo":"escuela","calles":["corrientes"],"desde":1380,"hasta":1500,"zonas":["olivos","vicente lopez"],
    "texto":"Por acá, en Corrientes 1441, está la Escuela Número 1. Es más vieja que el propio partido de Vicente López: nació en mayo de 1889, cuando todo esto era San Isidro. Se mudó varias veces, y llegó a este edificio en los años setenta.",

@@ -77,7 +77,7 @@ object Wikipedia {
 
 /** Árboles, edificios con arquitecto o fecha, y origen de nombres que cargaron los vecinos en OpenStreetMap. */
 object MapaAbierto {
-    data class Dato(val hallazgo: Hallazgo?, val articulo: String?, val tipo: Tipo)
+    data class Dato(val hallazgo: Hallazgo?, val articulo: String?, val tipo: Tipo, val punto: Punto? = null, val calle: String? = null)
 
     fun cerca(p: Punto): List<Dato> {
         val a = "${p.lat},${p.lon}"
@@ -85,6 +85,21 @@ object MapaAbierto {
             "nwr(around:120,$a)[name][historic];nwr(around:120,$a)[name][architect];nwr(around:120,$a)[name][heritage];" +
             "way(around:25,$a)[highway][name][\"name:etymology\"];);out tags center 40;"
         return interpretar(String(bajar("https://overpass-api.de/api/interpreter", "data=" + cod(q))), p)
+    }
+
+    const val RADIO_CALLES = 500
+
+    /** El trazado de las calles de alrededor: con eso se sabe por cuál va, dónde doblar y de qué lado queda cada cosa. */
+    fun calles(p: Punto): List<Via> = trazado(String(bajar("https://overpass-api.de/api/interpreter", "data=" + cod(
+        "[out:json][timeout:10];way(around:$RADIO_CALLES,${p.lat},${p.lon})[highway~\"^(trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian)$\"][name];out geom;"))))
+
+    fun trazado(json: String): List<Via> {
+        val es = JSONObject(json).getJSONArray("elements")
+        return (0 until es.length()).mapNotNull { i ->
+            val e = es.getJSONObject(i); val g = e.optJSONArray("geometry") ?: return@mapNotNull null
+            val nombre = e.optJSONObject("tags")?.optString("name")?.ifBlank { null } ?: return@mapNotNull null
+            Via(nombre, (0 until g.length()).mapNotNull { k -> g.optJSONObject(k)?.let { Punto(it.getDouble("lat"), it.getDouble("lon")) } })
+        }.filter { it.puntos.size > 1 }
     }
 
     fun interpretar(json: String, aca: Punto): List<Dato> {
@@ -95,14 +110,17 @@ object MapaAbierto {
             val t = e.optJSONObject("tags") ?: return@mapNotNull null
             fun tag(n: String) = t.optString(n).ifBlank { null }
             val enlace = "https://www.openstreetmap.org/${e.getString("type")}/${e.getLong("id")}"
+            val lat = if (e.has("lat")) e.getDouble("lat") else e.optJSONObject("center")?.optDouble("lat")
+            val lon = if (e.has("lon")) e.getDouble("lon") else e.optJSONObject("center")?.optDouble("lon")
+            val punto = if (lat != null && lon != null) Punto(lat, lon) else null
             if (tag("natural") == "tree") {
                 val especie = tag("species") ?: tag("genus") ?: return@mapNotNull null
-                return@mapNotNull if (especies.add(especie)) Dato(null, especie, Tipo.ARBOL) else null
+                return@mapNotNull if (especies.add(especie)) Dato(null, especie, Tipo.ARBOL, punto) else null
             }
             val nombre = tag("name") ?: return@mapNotNull null
             if (tag("highway") != null) {
                 val origen = tag("name:etymology") ?: return@mapNotNull null
-                return@mapNotNull Dato(Hallazgo("osm:calle:$nombre", Tipo.CALLE, nombre, "Según el mapa que arman los vecinos, esta calle se llama así por $origen.", "OpenStreetMap", enlace, "cartel"), origen, Tipo.CALLE)
+                return@mapNotNull Dato(Hallazgo("osm:calle:$nombre", Tipo.CALLE, nombre, "Según el mapa que arman los vecinos, esta calle se llama así por $origen.", "OpenStreetMap", enlace, "cartel", calle = nombre), origen, Tipo.CALLE, calle = nombre)
             }
             val wiki = tag("wikipedia")?.takeIf { it.startsWith("es:") }?.removePrefix("es:")
             val detalles = listOfNotNull(
@@ -111,41 +129,57 @@ object MapaAbierto {
                 tag("heritage")?.let { "Está registrado como patrimonio." },
             )
             if (detalles.isEmpty() && wiki == null) return@mapNotNull null
-            val lat = if (e.has("lat")) e.getDouble("lat") else e.optJSONObject("center")?.optDouble("lat")
-            val lon = if (e.has("lon")) e.getDouble("lon") else e.optJSONObject("center")?.optDouble("lon")
-            val m = if (lat != null && lon != null) Explorar.metros(aca, Punto(lat, lon)).toInt() else null
-            val h = if (detalles.isEmpty()) null else Hallazgo("osm:${e.getLong("id")}", Tipo.LUGAR, nombre, "Cerca de acá está $nombre. " + detalles.joinToString(" "), "OpenStreetMap", enlace, "casa", metros = m, punto = if (lat != null && lon != null) Punto(lat, lon) else null)
-            Dato(h, wiki, Tipo.LUGAR)
+            val h = if (detalles.isEmpty()) null else Hallazgo("osm:${e.getLong("id")}", Tipo.LUGAR, nombre, "En el mapa que arman los vecinos figura $nombre. " + detalles.joinToString(" "), "OpenStreetMap", enlace, "casa", metros = punto?.let { Explorar.metros(aca, it).toInt() }, punto = punto)
+            Dato(h, wiki, Tipo.LUGAR, punto)
         }
     }
 }
 
-data class Resultado(val lugar: Lugar?, val hallazgos: List<Hallazgo>, val huboRed: Boolean)
+data class Resultado(val lugar: Lugar?, val hallazgos: List<Hallazgo>, val huboRed: Boolean, val vias: List<Via>)
 
 /** Junta las fuentes a la vez. Si una falla, las demás igual sirven. */
 object Buscador {
-    private val hilos = Executors.newFixedThreadPool(4)
+    private const val METROS_ENTRE_TRAZADOS = 200.0
+    private val hilos = Executors.newFixedThreadPool(5)
     private fun <T> Future<T>.oNada(): T? = runCatching { get() }.getOrNull()
+    private var vias: List<Via> = emptyList()
+    private var centro: Punto? = null
+    private val direcciones = java.util.concurrent.ConcurrentHashMap<String, Lugar>()
 
-    fun buscar(contexto: Context, historias: List<HistoriaLocal>, donde: Punto, contados: Set<String>): Resultado {
+    /** `lejos`: la persona preguntó y a la vuelta no hay nada, así que se mira hasta 1.500 metros. Sola, la app no habla de lo que está lejos. */
+    fun buscar(contexto: Context, historias: List<HistoriaLocal>, donde: Punto, rumbo: Double?, contados: Set<String>, lejos: Boolean): Resultado {
         val p = Explorar.redondear(donde)
         val fLugar = hilos.submit(Callable { Calle.averiguar(contexto, p) })
-        val fWiki = hilos.submit(Callable { Wikipedia.cerca(p, 350) })
+        val fWiki = hilos.submit(Callable { Wikipedia.cerca(p, 500) })
         val fMapa = hilos.submit(Callable { MapaAbierto.cerca(p) })
-        val lugar = fLugar.oNada()
+        // Las calles no cambian: se piden de nuevo recién cuando se alejó del centro de lo que ya tiene.
+        if (centro?.let { Explorar.metros(it, p) < METROS_ENTRE_TRAZADOS } != true)
+            hilos.submit(Callable { MapaAbierto.calles(p) }).oNada()?.takeIf { it.isNotEmpty() }?.let { vias = it; centro = p }
+        val aMano = if (centro?.let { Explorar.metros(it, p) < MapaAbierto.RADIO_CALLES } == true) vias else emptyList()
+        val google = fLugar.oNada()
+        val calle = Guia.calleEn(donde, rumbo, aMano, null) ?: google?.calle
+        // En una esquina el teléfono puede dar la altura de la otra calle: esa no sirve.
+        val lugar = if (google == null && calle == null) null else Lugar(calle, google?.numero?.takeIf { Guia.misma(google.calle, calle) }, google?.zonas.orEmpty())
         val wiki = fWiki.oNada()
         val mapa = fMapa.oNada()
-        val nombre = lugar?.calle?.let(Explorar::nombrePropio)?.takeIf { it.length > 3 }
+        val nombre = calle?.let(Explorar::nombrePropio)?.takeIf { it.length > 3 }
         val conArticulo = mapa.orEmpty().filter { it.articulo != null }.distinctBy { it.articulo }.take(4)
-        val extra = conArticulo.map { d -> hilos.submit(Callable { Wikipedia.titulo(d.articulo!!, d.tipo) }) } +
-            listOfNotNull(nombre?.let { n -> hilos.submit(Callable { Wikipedia.titulo(n, Tipo.CALLE) }) })
+        val extra = conArticulo.map { d -> hilos.submit(Callable { Wikipedia.titulo(d.articulo!!, d.tipo)?.copy(punto = d.punto, calle = d.calle) }) } +
+            listOfNotNull(nombre?.let { n -> hilos.submit(Callable { Wikipedia.titulo(n, Tipo.CALLE)?.copy(calle = calle) }) })
+        fun ordenar(hs: List<Hallazgo>) = Explorar.ordenar(hs.map { Explorar.clasificar(it, calle) }, contados)
         val todos = (lugar?.let { Explorar.locales(historias, it) } ?: emptyList()) + wiki.orEmpty() +
             mapa.orEmpty().mapNotNull { it.hallazgo } + extra.mapNotNull { it.oNada() }
-        // Si a la vuelta no hay nada nuevo, se mira más lejos antes de quedarse callada.
-        val nuevos = Explorar.ordenar(todos, contados).ifEmpty {
-            if (wiki == null) emptyList() else Explorar.ordenar(hilos.submit(Callable { Wikipedia.cerca(p, 1500) }).oNada().orEmpty(), contados)
+        val nuevos = ordenar(todos).ifEmpty {
+            if (!lejos || wiki == null) emptyList() else ordenar(hilos.submit(Callable { Wikipedia.cerca(p, 1500) }).oNada().orEmpty())
         }
-        return Resultado(lugar, nuevos, lugar != null || wiki != null || mapa != null)
+        return Resultado(lugar, conDireccion(contexto, nuevos), google != null || wiki != null || mapa != null, aMano)
+    }
+
+    /** La calle y la altura de los lugares más cercanos, para poder decir dónde quedan. */
+    private fun conDireccion(contexto: Context, hs: List<Hallazgo>): List<Hallazgo> {
+        val faltan = hs.filter { it.tipo == Tipo.LUGAR && it.punto != null && !direcciones.containsKey(it.id) }.take(8)
+        faltan.map { h -> hilos.submit(Callable { Calle.averiguar(contexto, h.punto!!)?.let { direcciones[h.id] = it } }) }.forEach { it.oNada() }
+        return hs.map { h -> direcciones[h.id]?.takeIf { h.tipo == Tipo.LUGAR }?.let { h.copy(calle = it.calle, altura = it.numero) } ?: h }
     }
 }
 

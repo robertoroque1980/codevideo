@@ -31,10 +31,4 @@ class RecorridoTest {
         assertFalse(q.termino(39 * min)); assertTrue(q.termino(40 * min)); assertEquals(10 * min, q.ultimoMovimiento)
         q.pasos(45, 41 * min); assertFalse(q.termino(60 * min), "volvió a caminar")
     }
-    @Test fun `la voz dice lo que queda lejos`() {
-        assertNull(Explorar.lejania(null)); assertNull(Explorar.lejania(149))
-        assertEquals("A unas dos cuadras de acá", Explorar.lejania(150))
-        assertEquals("A unas diez cuadras de acá", Explorar.lejania(1010))
-        assertEquals("A unas quince cuadras de acá", Explorar.lejania(1500))
-    }
 }

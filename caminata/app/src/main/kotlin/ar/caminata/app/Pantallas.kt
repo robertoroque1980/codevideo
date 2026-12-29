@@ -205,7 +205,7 @@ private fun MapaConHoja(aca: Punto?, paseo: Recorrido, hallazgos: List<Hallazgo>
 /** Caminata libre: la calle en la que está, y un solo botón para preguntar qué hay. */
 @Composable
 fun PantallaCamino(
-    estado: Busqueda, lugar: Lugar?, paseo: Recorrido, aca: Punto?, hallazgos: List<Hallazgo>,
+    estado: Busqueda, lugar: Lugar?, paseo: Recorrido, aca: Punto?, invitacion: Hallazgo?, hallazgos: List<Hallazgo>,
     alPreguntar: () -> Unit, alUbicacion: () -> Unit, alMapa: () -> Unit, alAbrir: (Hallazgo) -> Unit, alTerminar: () -> Unit,
 ) = MapaConHoja(aca, paseo, hallazgos, alMapa) {
     Column(Modifier.weight(1f).desvanece().verticalScroll(rememberScrollState()).padding(Esp.dos, Esp.uno, Esp.dos, Esp.dos), verticalArrangement = Arrangement.spacedBy(Esp.uno)) {
@@ -214,17 +214,20 @@ fun PantallaCamino(
             Column(horizontalAlignment = Alignment.End) { T("pasos", fuerte = true); Nota("${paseo.minutos} min · ${distancia(paseo.metros)}") }
         }
         if (lugar?.calle != null) Column {
-            Nota("Está en")
-            T(lugar.calle!!, Letra.titulo)
-            lugar.zonas.firstOrNull()?.let { Nota(it) }
+            Nota("Va por")
+            T(Guia.nombrar(lugar.calle!!).substringAfter(' ').removePrefix("calle ").replaceFirstChar(Char::uppercase), Letra.titulo)
+            listOfNotNull(lugar.numero?.takeIf { it >= 100 }?.let { "A la altura del ${it / 100 * 100}" }, lugar.zonas.firstOrNull()).takeIf { it.isNotEmpty() }?.let { Nota(it.joinToString(" · ")) }
         }
-        T(
+        invitacion?.let { h ->
+            Column(Modifier.fillMaxWidth().capa().padding(Esp.uno)) { Nota("Si quiere desviarse"); T(h.titulo, fuerte = true); h.donde?.let { T(it) } }
+        }
+        if (invitacion == null) T(
             when (estado) {
                 Busqueda.SIN_UBICACION -> "Encienda la ubicación para que le cuente su barrio."
                 Busqueda.ESPERANDO_GPS -> "Buscando dónde está. Al aire libre es más rápido."
                 Busqueda.BUSCANDO -> "Mirando qué hay cerca…"
-                Busqueda.LISTO -> "Hay algo para contarle por acá."
-                Busqueda.NADA -> "Por ahora no hay más por acá. Siga caminando."
+                Busqueda.LISTO -> "Hay algo para contarle justo acá."
+                Busqueda.NADA -> "Guarde el teléfono y camine. Cuando pase por algo, le cuento."
                 Busqueda.SIN_RED -> "No hay conexión a internet."
             },
         )
@@ -289,7 +292,7 @@ fun PantallaHistoria(h: Hallazgo, hablando: Boolean, hayVoz: Boolean, alEscuchar
                         Column(Modifier.padding(Esp.dos), verticalArrangement = Arrangement.spacedBy(Esp.uno)) {
                             Column {
                                 T(h.titulo, Letra.titulo)
-                                h.metros?.let { Nota("A unos ${(it / 10 * 10).coerceAtLeast(10)} metros") }
+                                h.donde?.let { T(it, fuerte = true, color = LocalLuz.current.acento) }
                             }
                             T(h.texto)
                             h.aviso?.let { Nota(it) }

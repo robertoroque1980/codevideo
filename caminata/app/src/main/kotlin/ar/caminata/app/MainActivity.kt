@@ -142,7 +142,7 @@ private fun App() {
             PantallaResumen(r, hs, Voz.hablando, Voz.disponible, { escucharTodo(hs.reversed()) }) { Voz.callar(); resumen = null }
         }
         enCamino -> PantallaCamino(
-            EnPaseo.estado, EnPaseo.lugar, EnPaseo.recorrido(), EnPaseo.aca, EnPaseo.deEstePaseo,
+            EnPaseo.estado, EnPaseo.lugar, EnPaseo.recorrido(), EnPaseo.aca, EnPaseo.invitacion, EnPaseo.deEstePaseo,
             alPreguntar = { PaseoService.preguntar(contexto) },
             alUbicacion = {
                 if (contexto.tiene(Manifest.permission.ACCESS_FINE_LOCATION)) contexto.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))

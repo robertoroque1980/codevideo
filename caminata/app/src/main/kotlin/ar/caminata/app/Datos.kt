@@ -95,6 +95,7 @@ class Almacen(contexto: Context) {
                 j.getString("id"), Tipo.valueOf(j.getString("tipo")), j.getString("titulo"), j.getString("texto"), j.getString("fuente"),
                 j.getString("enlace"), j.getString("dibujo"), op("foto"), null, op("aviso"),
                 if (j.has("lat")) Punto(j.getDouble("lat"), j.getDouble("lon")) else null,
+                donde = if (j.has("donde")) j.getString("donde") else null,
             )
         }
     }
@@ -105,7 +106,7 @@ class Almacen(contexto: Context) {
         lista.forEach {
             a.put(JSONObject().put("id", it.id).put("tipo", it.tipo.name).put("titulo", it.titulo).put("texto", it.texto).put("fuente", it.fuente)
                 .put("enlace", it.enlace).put("dibujo", it.dibujo).put("foto", it.foto ?: JSONObject.NULL).put("aviso", it.aviso ?: JSONObject.NULL)
-                .apply { it.punto?.let { p -> put("lat", p.lat); put("lon", p.lon) } })
+                .apply { it.punto?.let { p -> put("lat", p.lat); put("lon", p.lon) }; it.donde?.let { d -> put("donde", d) } })
         }
         prefs.edit { putString("album", a.toString()) }
     }

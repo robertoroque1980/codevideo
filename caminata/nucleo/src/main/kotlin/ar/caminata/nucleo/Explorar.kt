@@ -8,7 +8,7 @@ data class Punto(val lat: Double, val lon: Double)
 /** Dónde está la persona, según el servicio de ubicación del teléfono. */
 data class Lugar(val calle: String?, val numero: Int?, val zonas: List<String>)
 
-enum class Tipo { LOCAL, LUGAR, CALLE, ARBOL }
+enum class Tipo { LOCAL, LUGAR, CALLE, ARBOL, ZONA }
 
 /** Algo para contar. El texto viene siempre de una fuente: la app no redacta historia por su cuenta. */
 data class Hallazgo(
@@ -25,6 +25,11 @@ data class Hallazgo(
     val aviso: String? = null,
     /** Dónde queda, o dónde se contó. Sirve para marcarlo en el mapa. */
     val punto: Punto? = null,
+    /** De qué calle habla, o sobre cuál queda; y a qué altura, si es de un lugar preciso. */
+    val calle: String? = null,
+    val altura: Int? = null,
+    /** La indicación que se muestra: en vivo durante el paseo, la dirección en el álbum. */
+    val donde: String? = null,
 )
 
 /** Historia escrita a mano para una calle. Sin `zonas` coincidentes no se usa: hay calles homónimas en otros barrios. */
@@ -56,18 +61,6 @@ object Explorar {
     fun debeBuscar(ultima: Punto?, aca: Punto, precision: Double) =
         precision <= PRECISION_MAXIMA && (ultima == null || metros(ultima, aca) >= METROS_ENTRE_BUSQUEDAS)
 
-    /** Las historias automáticas se espacian para no hablar sin parar. */
-    fun puedeContar(ultimaHistoria: Punto?, aca: Punto) =
-        ultimaHistoria == null || metros(ultimaHistoria, aca) >= METROS_ENTRE_HISTORIAS
-
-    private val NUMEROS = listOf("dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince")
-
-    /** Para la voz: con el teléfono en el bolsillo no se ve la distancia. Null si está al lado. */
-    fun lejania(metros: Int?): String? {
-        if (metros == null || metros < 150) return null
-        return "A unas ${NUMEROS[((metros + 50) / 100 - 2).coerceAtMost(NUMEROS.lastIndex)]} cuadras de acá"
-    }
-
     fun llano(s: String): String = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "").replace(Regex("[^a-z0-9 ]"), " ").replace(Regex(" +"), " ").trim()
 
@@ -84,7 +77,21 @@ object Explorar {
                 (h.desde == null || (lugar.numero != null && lugar.numero in h.desde..(h.hasta ?: Int.MAX_VALUE)))
         }
             // Lo que ocurre a una altura precisa va antes que lo que vale para toda la calle.
-            .sortedByDescending { it.desde != null }.map { it.hallazgo }
+            .sortedByDescending { it.desde != null }.map { it.hallazgo.copy(calle = lugar.calle, altura = lugar.numero.takeIf { _ -> it.desde != null }) }
+    }
+
+    private val AREA = Regex("^[^.]{0,160}?\\bes (la |el |una |un )(\\w+ )?(ciudad|localidad|barrio|partido|municipio|pueblo|region|conurbano)\\b")
+
+    /** Un barrio o una avenida entera figuran en el mapa como un punto, pero no están "a dos cuadras": se cuentan como lo que son. */
+    fun clasificar(h: Hallazgo, calle: String?): Hallazgo {
+        if (h.tipo != Tipo.LUGAR) return h
+        val nombre = h.titulo.substringBefore(" (")
+        return when {
+            AREA.containsMatchIn(llano(h.texto)) -> h.copy(tipo = Tipo.ZONA, punto = null, metros = null)
+            Regex("^(avenida|calle|pasaje|diagonal|bulevar|boulevard) ").containsMatchIn(llano(nombre)) || Guia.misma(nombre, calle) ->
+                h.copy(tipo = Tipo.CALLE, punto = null, metros = null, calle = nombre)
+            else -> h
+        }
     }
 
     /** Nuevos, sin repetir: primero la historia local, después lo que está cerca, el nombre de la calle y los árboles. */

@@ -40,6 +40,8 @@ App Android gratuita, sin fines comerciales, para que personas de más de 70–7
 | Panel | Página aparte (`registro/panel.html`) con usuario de administrador | Que nadie más pueda leer el registro |
 | Mapa | Propio, con teselas de OpenStreetMap guardadas 14 días | Sin salir de la app ni pagar; nombres de calles grandes |
 | Imagen | Paisaje de la costa pintado por la app a pantalla completa (`Paisaje.kt`) | Sin descargas ni licencias, y puede cambiar con la luz |
+| Guía | Habla solo del lugar por donde pasa y dice primero calle, altura y vereda (`nucleo/.../Guia.kt`). Lo de más adelante no se anuncia: distrae y obliga a mirar el teléfono. Con más de tres cosas acumuladas propone un desvío, cerca de la esquina, y guía por voz | El teléfono va en el bolsillo. Lo que no se sabe (vereda, esquina) se omite, no se supone |
+| Calles | Trazado de OpenStreetMap (Overpass) alrededor; la altura, del servicio de ubicación del teléfono | Gratis. Sin trazado, la app sigue con la calle y la altura, pero no propone desvíos |
 | Materiales | PBR calculado en el teléfono (`Materia.kt`): relieve, cavidades y rugosidad, con brillo GGX. Se hace una vez por cambio de luz, en segundo plano | Sin descargas, licencias ni placa de video nueva |
 | Luz | Altura real del sol según fecha, hora y zona (`nucleo/.../Sol.kt`), más nubes y lluvia del pronóstico y fase de la luna | Que la app se vea como la calle en ese momento |
 | Vidrio | Desenfoque propio de una copia mínima del fondo (`Luz.kt`) | Funciona desde Android 8, sin exigir un teléfono nuevo |

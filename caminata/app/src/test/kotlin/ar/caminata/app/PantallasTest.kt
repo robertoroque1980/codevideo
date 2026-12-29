@@ -140,8 +140,10 @@ class PantallasTest {
     @Test fun `el recorrido se guarda en el telefono`() {
         Almacen(contexto).guardar(recorrido); assertEquals(listOf(recorrido), Almacen(contexto).recorridos())
     }
-    @Test fun camino() = mapaDePrueba().let { foto("3-camino") { PantallaCamino(Busqueda.LISTO, olivos, recorrido, recorrido.puntos.last(), conPunto, {}, {}, {}, {}, {}) } }
-    @Test fun caminoSinGps() = foto("8-sin-ubicacion") { PantallaCamino(Busqueda.SIN_UBICACION, null, Recorrido(0, 0, 0, emptyList()), null, emptyList(), {}, {}, {}, {}, {}) }
+    @Test fun camino() = mapaDePrueba().let { foto("3-camino") { PantallaCamino(Busqueda.LISTO, olivos, recorrido, recorrido.puntos.last(), null, conPunto, {}, {}, {}, {}, {}) } }
+    @Test fun caminoConDesvio() = mapaDePrueba().let { foto("3b-camino-desvio") { PantallaCamino(Busqueda.NADA, olivos, recorrido, recorrido.puntos.last(), locales[6].copy(donde = "Más adelante, en una cuadra, doblando a la derecha por la calle Malaver, a tres cuadras, a su izquierda"), emptyList(), {}, {}, {}, {}, {}) } }
+    @Test fun historiaEnCamino() = foto("4c-historia-en-camino") { PantallaHistoria(locales.first { it.id == "local:corrientes-escuela" }.copy(donde = "Acá, sobre la calle Corrientes, a la altura del 1400, a su derecha"), false, true, {}, {}, {}) }
+    @Test fun caminoSinGps() = foto("8-sin-ubicacion") { PantallaCamino(Busqueda.SIN_UBICACION, null, Recorrido(0, 0, 0, emptyList()), null, null, emptyList(), {}, {}, {}, {}, {}) }
     @Test fun historia() = foto("4-historia") { PantallaHistoria(locales.first { it.id == "local:provincias" }, false, true, {}, {}, {}) }
     @Test fun album() = foto("5-album") { Marco(Solapa.ALBUM, {}) { PantallaAlbum(locales.drop(3), false, true, {}, {}) {} } }
     @Test @Config(sdk = [34], qualifiers = "w400dp-h1500dp-xhdpi") fun misPasosEntera() = foto("6d-pasos-entera") { Marco(Solapa.PASOS, {}) { PantallaPasos(pasos, hoy) {} } }
@@ -188,7 +190,7 @@ class PantallasTest {
             assertEquals(c, listOf("local:provincias"), Explorar.locales(cargarHistorias(contexto), Lugar(c, null, listOf("Olivos"))).map { it.id })
     }
     @Test fun `el album se guarda completo y sin repetir`() {
-        val h = Hallazgo("wiki:1", Tipo.LUGAR, "T", "texto", "Wikipedia", "https://x", "casa", "https://foto", 40, null, Punto(-34.5, -58.4))
+        val h = Hallazgo("wiki:1", Tipo.LUGAR, "T", "texto", "Wikipedia", "https://x", "casa", "https://foto", 40, null, Punto(-34.5, -58.4), donde = "Sobre la avenida Maipú")
         val a = Almacen(contexto); a.guardar(h); a.guardar(h)
         assertEquals(listOf(h.copy(metros = null)), Almacen(contexto).album())
     }
@@ -214,7 +216,12 @@ class PantallasTest {
             {"type":"node","id":5,"lat":-34.5,"lon":-58.48,"tags":{"name":"Sin datos","historic":"yes"}}]}"""
         val d = MapaAbierto.interpretar(j, Punto(-34.5, -58.48))
         assertEquals(listOf("Jacaranda mimosifolia", null, "Persona Y"), d.map { it.articulo })
-        assertEquals("Cerca de acá está Casa X. Lo proyectó Ana Paz. Es de 1922.", d[1].hallazgo!!.texto)
+        assertEquals("En el mapa que arman los vecinos figura Casa X. Lo proyectó Ana Paz. Es de 1922.", d[1].hallazgo!!.texto)
+    }
+    @Test fun `lee el trazado de las calles`() {
+        val v = MapaAbierto.trazado("""{"elements":[{"type":"way","id":1,"nodes":[1,2],"geometry":[{"lat":-34.5,"lon":-58.48},{"lat":-34.501,"lon":-58.48}],"tags":{"highway":"primary","name":"Avenida Maipú"}},
+            {"type":"way","id":2,"geometry":[{"lat":-34.5,"lon":-58.48},null],"tags":{"name":"Corta"}},{"type":"way","id":3,"tags":{"name":"Sin trazado"}}]}""")
+        assertEquals(listOf(Via("Avenida Maipú", listOf(Punto(-34.5, -58.48), Punto(-34.501, -58.48)))), v)
     }
     @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)
     fun `el boton de salir queda a la vista con letra gigante en un telefono chico`() {
