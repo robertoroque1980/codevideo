@@ -124,3 +124,4 @@ Antes de abrirla al público: revisar la ley 25.326, incluida la inscripción de
   - Bach, Aria de la Suite n.º 3: The USAF Strings, dominio público (Wikimedia Commons, `Air.ogg`).
   - Chopin, Nocturno op. 9 n.º 2: Musopen, CC0 (`Chopin Nocturne No. 2 in E Flat Major, Op. 9.ogg`).
   - Pájaros: ambiente de bosque, nille / PDSounds, dominio público (`20090610 0 ambience.ogg`).
+- Cuánto cuenta lo elige la persona (0.11): lo justo (solo lugares), intermedio (una cosa por cuadra) o completo (dos). Los cuidados por calor o sol se dicen siempre.

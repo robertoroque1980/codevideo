@@ -44,6 +44,7 @@ object EnPaseo {
     /** El desvío que le propuso, con la indicación al momento. */
     var invitacion by mutableStateOf<Hallazgo?>(null)
     var deEstePaseo by mutableStateOf<List<Hallazgo>>(emptyList())
+    var medida by mutableStateOf(Medida.COMPLETO)
     /** El dato corto que está contando entre historias. */
     var breve by mutableStateOf<Hallazgo?>(null)
 }
@@ -98,6 +99,7 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         ServiceCompat.startForeground(this, 1, aviso(), tipo)
         almacen = Almacen(this)
         historias = cargarHistorias(this)
+        EnPaseo.medida = almacen.medida
         EnPaseo.pasos = 0; EnPaseo.lugar = null; EnPaseo.aca = null; EnPaseo.historia = null; EnPaseo.deEstePaseo = emptyList(); EnPaseo.invitacion = null; EnPaseo.breve = null
         EnPaseo.camino = emptyList(); EnPaseo.inicio = System.currentTimeMillis()
         EnPaseo.estado = if (ubica) Busqueda.ESPERANDO_GPS else Busqueda.SIN_UBICACION
@@ -172,10 +174,12 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         val hoy = hoy(); val pasos = EnPaseo.pasos; val dias = almacen.pasosPorDia(); val d = java.time.LocalDate.now()
         val animo = Cuidado.animo(pasosAnimo, pasos, hoyAnimo, hoy, Pasos.meta((1L..7L).mapNotNull { dias[d.minusDays(it)] }))
         pasosAnimo = pasos; hoyAnimo = hoy
-        if (animo != null) { Voz.decir(this, animo); return }
+        if (animo != null && EnPaseo.medida != Medida.JUSTO) { Voz.decir(this, animo); return }
         val minuto = SystemClock.elapsedRealtime() / 60_000; val h = tiempo()
         if (minuto - minutoRecordatorio < Cuidado.cada(h)) return
         minutoRecordatorio = minuto
+        // Con lo justo solo interrumpe si el calor o el sol lo piden.
+        if (EnPaseo.medida == Medida.JUSTO && Cuidado.cada(h) >= 30) return
         Voz.decir(this, Cuidado.recordatorio(h, recordatorios++))
     }
 
@@ -254,14 +258,14 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
         // Recién sale: se espera la primera búsqueda antes de contar.
         if (Voz.hablando || buscando && !yaBusco) return
         val a = aqui(p); val cuadra = Guia.cuadra(a, vias)
-        val momento = turnos.toca(p, cuadra)
+        val momento = turnos.toca(p, cuadra, EnPaseo.medida)
         val deAca = Guia.deAca(pendientes, a, vias)
         val llego = EnPaseo.invitacion?.let { i -> deAca.firstOrNull { it.id == i.id } }
         if (llego != null) { contar(llego, llego = true); return }
         val propuesta = EnPaseo.invitacion
         if (propuesta != null) calleInvitada?.let { c -> Guia.confirmar(propuesta, c, a, vias) }?.let { calleInvitada = null; Voz.decir(this, it); return }
         if (Guia.puedeContar(ultimaHistoria, p, deAca, (SystemClock.elapsedRealtime() - momentoHistoria) / 1000)) { contar(deAca.first()); return }
-        val i = if (propuesta != null || ultimaInvitacion?.let { Explorar.metros(it, p) < Guia.METROS_ENTRE_INVITACIONES } == true) null else Guia.invitar(pendientes, a, vias, invitados)
+        val i = if (EnPaseo.medida == Medida.JUSTO || propuesta != null || ultimaInvitacion?.let { Explorar.metros(it, p) < Guia.METROS_ENTRE_INVITACIONES } == true) null else Guia.invitar(pendientes, a, vias, invitados)
         if (i == null) {
             if (momento == null) return
             // Le toca algo a este tramo: una historia del lugar si queda, y si no, un dato corto.
@@ -374,6 +378,12 @@ class PaseoService : Service(), SensorEventListener, LocationListener {
     companion object {
         private const val PREGUNTAR = "preguntar"
         fun preguntar(c: Context) { if (EnPaseo.activo) c.startService(Intent(c, PaseoService::class.java).setAction(PREGUNTAR)) }
+        /** Cambia en el momento y lo dice en voz alta, para no tener que leer. */
+        fun medir(c: Context, m: Medida) {
+            Almacen(c).medida = m; EnPaseo.medida = m
+            if (m == Medida.JUSTO) { EnPaseo.breve = null; EnPaseo.invitacion = null }
+            Voz.decir(c, m.aviso)
+        }
         fun empezar(c: Context) = ContextCompat.startForegroundService(c, Intent(c, PaseoService::class.java))
         fun terminar(c: Context) { c.stopService(Intent(c, PaseoService::class.java)) }
     }

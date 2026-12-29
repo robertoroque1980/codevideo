@@ -58,6 +58,14 @@ class PaseoTest {
 
     private val sur = listOf(lugar("casa", 115, -300, "Francisco Borges", 1200), lugar("b", 115, -340, "Francisco Borges", 1240), lugar("c", 85, -320, "Francisco Borges", 1231), lugar("d", 115, -200, "Francisco Borges", 1100))
 
+    @Test fun `con lo justo cuenta los lugares y nada mas, y se acuerda`() {
+        val app = ApplicationProvider.getApplicationContext<Application>(); Almacen(app).medida = Medida.JUSTO
+        val r = caminar(listOf(lugar("uno", 0, 15, "Córdoba", 2850)), derecho)
+        assertEquals(r.toString(), 1, r.size); assertNull(EnPaseo.breve); assertEquals(Medida.JUSTO, EnPaseo.medida)
+        assertEquals("no propone desvíos", 0, caminar(sur, derecho).size)
+        PaseoService.medir(app, Medida.MEDIO); assertEquals(Medida.MEDIO, Almacen(app).medida)
+    }
+
     @Test fun `si se junta mucho propone doblar, y al llegar lo cuenta`() {
         val r = caminar(sur, (-150..98 step 7).map { p(it, 2) } + (0..340 step 7).map { p(100, -it) } + List(20) { p(100, -340) })
         assertTrue(r.toString(), r[0].startsWith("propone")); assertEquals(r.toString(), 1, r.count { it.startsWith("propone") })

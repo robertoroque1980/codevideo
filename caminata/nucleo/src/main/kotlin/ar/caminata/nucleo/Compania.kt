@@ -8,22 +8,32 @@ data class Cuadra(val id: String, val desde: Double?, val hasta: Double?, val es
 /** Cuándo toca decir algo: al empezar la cuadra, al llegar a la esquina, o porque se caminó mucho en silencio. */
 enum class Momento { INICIO, FIN, SILENCIO }
 
+/** Cuánto quiere escuchar. Los cuidados por el calor o el sol se dicen siempre. */
+enum class Medida(val nombre: String, val aviso: String) {
+    JUSTO("Lo justo", "Le cuento lo justo: solo las historias de las calles y los lugares por donde pasa."),
+    MEDIO("Intermedio", "Le cuento una cosa por cuadra."),
+    COMPLETO("Completo", "Le cuento todo: algo al empezar cada cuadra y algo al llegar a la esquina."),
+}
+
 /** Lleva la cuenta para que cada cuadra tenga algo al principio y algo al final, sin encimar. */
 class Turnos {
     private val hechos = mutableSetOf<String>()
     private var ultimo: Punto? = null
     private var cuadra: Cuadra? = null
 
-    fun toca(p: Punto, c: Cuadra?): Momento? {
+    fun toca(p: Punto, c: Cuadra?, medida: Medida = Medida.COMPLETO): Momento? {
         cuadra = c
+        if (medida == Medida.JUSTO) return null
         val andado = ultimo?.let { Explorar.metros(it, p) } ?: return Momento.INICIO.takeIf { c == null || parte(c) == Momento.INICIO } ?: Momento.SILENCIO
         if (andado < SEPARACION) return null
-        val m = c?.let(::parte)?.takeIf { clave(c, it) !in hechos }
-        return m ?: Momento.SILENCIO.takeIf { andado >= if (c == null) MEDIA_CUADRA else MUCHO_SILENCIO }
+        // Una por cuadra: se espera a la esquina, que es lo más propio, salvo que ya haya oído algo en este tramo.
+        val una = medida == Medida.MEDIO
+        val m = c?.let(::parte)?.takeIf { if (una) it == Momento.FIN && c.id !in hechos else clave(c, it) !in hechos }
+        return m ?: Momento.SILENCIO.takeIf { andado >= (if (c == null) MEDIA_CUADRA else MUCHO_SILENCIO) * if (una) 2 else 1 }
     }
 
     /** Se dijo algo, sea lo que sea: ese turno ya está. */
-    fun hecho(p: Punto) { ultimo = p; cuadra?.let { c -> parte(c)?.let { hechos += clave(c, it) } } }
+    fun hecho(p: Punto) { ultimo = p; cuadra?.let { c -> hechos += c.id; parte(c)?.let { hechos += clave(c, it) } } }
 
     private fun clave(c: Cuadra, m: Momento) = "${c.id}:$m"
     private fun parte(c: Cuadra): Momento? {

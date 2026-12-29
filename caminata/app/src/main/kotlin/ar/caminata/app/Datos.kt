@@ -90,6 +90,10 @@ class Almacen(contexto: Context) {
         return p
     }
 
+    var medida: Medida
+        get() = Medida.entries.firstOrNull { it.name == prefs.getString("medida", null) } ?: Medida.COMPLETO
+        set(v) = prefs.edit { putString("medida", v.name) }
+
     /** Lo que ya se dijo entre historias, del más viejo al más nuevo, para no repetir. */
     var dichos: List<String>
         get() = prefs.getString("dichos", null)?.split('\n').orEmpty()

@@ -208,6 +208,7 @@ fun PantallaCamino(
     estado: Busqueda, lugar: Lugar?, paseo: Recorrido, aca: Punto?, invitacion: Hallazgo?, hallazgos: List<Hallazgo>,
     alPreguntar: () -> Unit, alUbicacion: () -> Unit, alMapa: () -> Unit, alAbrir: (Hallazgo) -> Unit, alTerminar: () -> Unit,
     breve: Hallazgo? = null, alFuente: (String) -> Unit = {}, sonido: Sonido = Sonido.NADA, alSonido: (Sonido) -> Unit = {},
+    medida: Medida = Medida.COMPLETO, alMedida: (Medida) -> Unit = {},
 ) = MapaConHoja(aca, paseo, hallazgos, alMapa) {
     Column(Modifier.weight(1f).desvanece().verticalScroll(rememberScrollState()).padding(Esp.dos, Esp.uno, Esp.dos, Esp.dos), verticalArrangement = Arrangement.spacedBy(Esp.uno)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -219,13 +220,10 @@ fun PantallaCamino(
             T(Guia.nombrar(lugar.calle!!).substringAfter(' ').removePrefix("calle ").replaceFirstChar(Char::uppercase), Letra.titulo)
             listOfNotNull(lugar.numero?.takeIf { it >= 100 }?.let { "A la altura del ${it / 100 * 100}" }, lugar.zonas.firstOrNull()).takeIf { it.isNotEmpty() }?.let { Nota(it.joinToString(" · ")) }
         }
-        // Un solo botón: cada toque pasa al sonido siguiente.
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = Esp.toque).capa().clickable(role = Role.Button, onClickLabel = "Cambiar el sonido de fondo") { alSonido(Sonido.entries[(sonido.ordinal + 1) % Sonido.entries.size]) }.padding(Esp.uno, Esp.medio),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) { Nota("Sonido de fondo"); T(sonido.nombre, fuerte = true) }
-            T("Cambiar", Letra.nota, true, LocalLuz.current.acento)
+        // Cada toque pasa a la opción siguiente.
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Esp.medio)) {
+            Opcion("Le cuento", medida.nombre, Modifier.weight(1f).fillMaxHeight()) { alMedida(Medida.entries[(medida.ordinal + 1) % Medida.entries.size]) }
+            Opcion("De fondo", sonido.nombre, Modifier.weight(1f).fillMaxHeight()) { alSonido(Sonido.entries[(sonido.ordinal + 1) % Sonido.entries.size]) }
         }
         invitacion?.let { h ->
             Column(Modifier.fillMaxWidth().capa().padding(Esp.uno)) { Nota("Si quiere desviarse"); T(h.titulo, fuerte = true); h.donde?.let { T(it) } }
@@ -259,6 +257,11 @@ fun PantallaCamino(
         BotonSuave("Terminar por hoy", alTocar = alTerminar)
     }
 }
+
+@Composable
+private fun Opcion(que: String, valor: String, modifier: Modifier, alTocar: () -> Unit) = Column(
+    modifier.heightIn(min = Esp.toque).capa().clickable(role = Role.Button, onClickLabel = "Cambiar", onClick = alTocar).padding(Esp.uno, Esp.medio), verticalArrangement = Arrangement.Center,
+) { Nota(que); T(valor, fuerte = true); T("Cambiar", Letra.nota, true, LocalLuz.current.acento) }
 
 private fun distancia(metros: Int) = if (metros < 1000) "${metros / 10 * 10} metros" else String.format(Locale("es", "AR"), "%.1f km", metros / 1000.0)
 

@@ -15,14 +15,19 @@ class CompaniaTest {
         assertEquals("Cruce 1", Guia.cuadra(aqui(130.0).copy(rumbo = 270.0), vias)!!.esquina)
         assertEquals(c.id, Guia.cuadra(aqui(130.0).copy(rumbo = 270.0), vias)!!.id); assertNull(Guia.cuadra(aqui(130.0).copy(rumbo = null), vias))
     }
-    private fun turnos(vias: List<Via>): List<Pair<Int, Momento>> { val t = Turnos(); return (5..495 step 5).mapNotNull { x ->
-        val q = aqui(x.toDouble()); t.toca(q.punto, Guia.cuadra(q, vias))?.let { t.hecho(q.punto); x to it } } }
+    private fun turnos(vias: List<Via>, medida: Medida = Medida.COMPLETO): List<Pair<Int, Momento>> { val t = Turnos(); return (5..495 step 5).mapNotNull { x ->
+        val q = aqui(x.toDouble()); t.toca(q.punto, Guia.cuadra(q, vias), medida)?.let { t.hecho(q.punto); x to it } } }
 
     @Test fun `cada cuadra tiene algo al principio y algo al final`() {
         val r = turnos(vias)
         for (c in 0..4) assertEquals(listOf(Momento.INICIO, Momento.FIN), r.filter { it.first / 100 == c }.map { it.second }.filter { it != Momento.SILENCIO }, "cuadra $c de $r")
         assertTrue(r.zipWithNext().all { (a, b) -> b.first - a.first in 25..90 }, "$r")
         assertTrue(r.drop(1).none { it.first % 100 < 10 }, "no habla mientras cruza: $r")
+    }
+    @Test fun `intermedio cuenta una por cuadra y lo justo ninguna`() {
+        val r = turnos(vias, Medida.MEDIO)
+        for (c in 1..4) assertEquals(1, r.count { it.first / 100 == c }, "cuadra $c de $r")
+        assertEquals(emptyList(), turnos(vias, Medida.JUSTO)); assertTrue(turnos(emptyList(), Medida.MEDIO).size in 4..6)
     }
     @Test fun `sin plano habla cada media cuadra`() = assertTrue(turnos(emptyList()).let { it.size in 9..10 && it.drop(1).all { m -> m.second == Momento.SILENCIO } })
 
