@@ -19,6 +19,8 @@ data class Consejo(
     val detalle: String,
     /** Otra hora de hoy mejor que la actual, o null si no hay. */
     val mejorHora: Int?,
+    /** Cuando hoy ya no conviene: la mejor hora de mañana. */
+    val mejorManana: Int? = null,
 )
 
 /**
@@ -43,25 +45,23 @@ object Clima {
     }
 
     /** @return null si no hay pronóstico para la hora actual: sin datos no se aconseja. */
-    fun aconsejar(horas: List<HoraClima>, ahora: Int): Consejo? {
+    fun aconsejar(horas: List<HoraClima>, ahora: Int, manana: List<HoraClima> = emptyList()): Consejo? {
         val actual = horas.firstOrNull { it.hora == ahora } ?: return null
         val deNoche = ahora !in HORAS_DE_LUZ
         val (nivel, detalle) = if (deNoche) Nivel.MEJOR_NO to "Es mejor caminar con luz de día." else evaluar(actual)
-        val mejor = horas
-            .filter { it.hora > ahora && it.hora in HORAS_DE_LUZ }
-            .map { it.hora to evaluar(it).first }
-            .filter { it.second < nivel }
-            .minWithOrNull(compareBy({ it.second }, { it.first }))
-            ?.first
+        fun mejorEntre(hs: List<HoraClima>) = hs.filter { it.hora in HORAS_DE_LUZ }.map { it.hora to evaluar(it).first }
+            .filter { it.second < nivel }.minWithOrNull(compareBy({ it.second }, { it.first }))?.first
+        val mejor = mejorEntre(horas.filter { it.hora > ahora })
+        val otroDia = if (nivel == Nivel.MEJOR_NO && mejor == null) mejorEntre(manana) else null
         val titulo = when (nivel) {
             Nivel.BUENO -> "Lindo para salir"
             Nivel.CUIDADO -> "Se puede, con cuidado"
             Nivel.MEJOR_NO -> if (mejor != null) "Mejor más tarde" else if (deNoche) "Mejor mañana" else "Hoy mejor en casa"
         }
-        return Consejo(nivel, titulo, detalle, mejor)
+        return Consejo(nivel, titulo, detalle, mejor, otroDia)
     }
 
     /** Máxima probabilidad de lluvia en las próximas tres horas, contando la actual. */
-    fun lluviaProxima(horas: List<HoraClima>, ahora: Int): Int? =
-        horas.filter { it.hora in ahora..ahora + 2 }.maxOfOrNull { it.probLluvia }
+    fun lluviaProxima(horas: List<HoraClima>, ahora: Int, manana: List<HoraClima> = emptyList()): Int? =
+        (horas + manana.map { it.copy(hora = it.hora + 24) }).filter { it.hora in ahora..ahora + 2 }.maxOfOrNull { it.probLluvia }
 }

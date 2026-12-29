@@ -49,7 +49,11 @@ enum class Solapa(val titulo: String, val signo: String) { HOY("Hoy", "hoy"), MA
 sealed interface EstadoClima {
     data object Cargando : EstadoClima
     data object SinDatos : EstadoClima
-    data class Listo(val consejo: Consejo, val actual: HoraClima, val lluvia: Int, val hora: Int) : EstadoClima
+    data class Listo(
+        val consejo: Consejo, val actual: HoraClima, val lluvia: Int, val hora: Int,
+        /** Porcentaje de cielo cubierto, y cuándo llegó el pronóstico. */
+        val nubes: Int? = null, val tomado: Long = 0, val viejo: Boolean = false,
+    ) : EstadoClima
 }
 
 @Composable
@@ -132,10 +136,10 @@ fun PantallaHoy(
                         is EstadoClima.Listo -> {
                             Column {
                                 T(clima.consejo.titulo, Letra.titulo)
-                                T(clima.consejo.detalle + (clima.consejo.mejorHora?.let { " Mejor a las $it." } ?: ""), color = LocalLuz.current.suave)
+                                T(clima.consejo.detalle + (clima.consejo.mejorHora?.let { " Mejor a las $it." } ?: clima.consejo.mejorManana?.let { " Mañana, mejor a las $it." } ?: ""), color = LocalLuz.current.suave)
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(Esp.medio)) {
-                                Dato("${Math.round(clima.actual.temperatura)}°", "afuera", Modifier.weight(1f))
+                                Dato("${Math.round(clima.actual.temperatura)}°", clima.actual.sensacion.let { s -> if (Math.abs(s - clima.actual.temperatura) >= 2) "se sienten ${Math.round(s)}°" else "afuera" }, Modifier.weight(1f))
                                 Dato("${clima.lluvia}%", "de lluvia", Modifier.weight(1f))
                             }
                         }
@@ -156,13 +160,21 @@ fun PantallaHoy(
                         if (haySensor) Column { T(pasos.lindo(), Letra.titular); Nota("pasos hoy. Su meta: ${meta.lindo()}") }
                         else T("Este teléfono no puede contar pasos.")
                     }
-                    Nota((if (descubiertas > 0) (if (descubiertas == 1) "Ya descubrió 1 historia. " else "Ya descubrió $descubiertas historias. ") else "") + "Clima: Open-Meteo.com")
+                    Nota((if (descubiertas > 0) (if (descubiertas == 1) "Ya descubrió 1 historia. " else "Ya descubrió $descubiertas historias. ") else "") + avisoClima(clima))
                 }
             }
             Spacer(Modifier.height(Esp.dos))
         }
     }
     Box(Modifier.padding(horizontal = Esp.uno, vertical = Esp.medio)) { BotonGrande(if (enCurso) "Seguir el paseo" else "Salir a caminar", alTocar = alSalir) }
+}
+
+/** De dónde sale el clima y de cuándo es. Si quedó viejo, se dice. */
+private fun avisoClima(c: EstadoClima): String {
+    if (c !is EstadoClima.Listo || c.tomado == 0L) return "Clima: Open-Meteo.com"
+    val h = java.time.Instant.ofEpochMilli(c.tomado).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+    val hora = String.format(Locale.US, "%d:%02d", h.hour, h.minute)
+    return if (c.viejo) "Sin conexión: este pronóstico es de las $hora. Open-Meteo.com" else "Clima de las $hora. Open-Meteo.com"
 }
 
 /** Un número grande con su nombre abajo. */
@@ -350,13 +362,17 @@ fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alMisDatos: (() -
         Vidrio(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(Esp.uno), verticalArrangement = Arrangement.spacedBy(Esp.uno)) {
                 T("Lo que gana caminando", Letra.titulo, modifier = Modifier.padding(Esp.medio, Esp.medio, Esp.medio, 0.dp))
-                Salud.para(Pasos.promedioSemanal(porDia, hoy)).forEach { b ->
-                    Column(Modifier.fillMaxWidth().capa().padding(Esp.uno, Esp.uno, Esp.uno, 0.dp)) {
-                        T(b.titulo, fuerte = true); Spacer(Modifier.height(Esp.medio)); T(b.texto)
-                        Fuente(b.fuente) { alVerFuente(b.enlace) }
-                    }
+                // Cambia solo cada día; el botón muestra los demás.
+                val datos = Salud.para(Pasos.promedioSemanal(porDia, hoy))
+                var otro by rememberSaveable(hoy.toEpochDay()) { mutableIntStateOf(0) }
+                val b = Salud.elDe(hoy.toEpochDay(), otro, datos)
+                Column(Modifier.fillMaxWidth().capa().padding(Esp.uno, Esp.uno, Esp.uno, 0.dp)) {
+                    T(b.titulo, fuerte = true); Spacer(Modifier.height(Esp.medio)); T(b.texto)
+                    Spacer(Modifier.height(Esp.uno)); T("Para probar", Letra.nota, true, luz.acento); T(b.idea)
+                    Fuente(b.fuente) { alVerFuente(b.enlace) }
                 }
-                Nota("Son resultados de grupos estudiados, no una promesa para cada persona. No reemplaza a su médico.", Modifier.padding(horizontal = Esp.medio))
+                BotonSuave("Ver otro dato") { otro++ }
+                Nota("Son resultados de grupos estudiados, no una promesa para cada persona. No reemplazan a su médico ni a sus remedios.", Modifier.padding(horizontal = Esp.medio))
                 if (alMisDatos != null) BotonSuave("Mis datos", alTocar = alMisDatos)
                 Firma()
             }

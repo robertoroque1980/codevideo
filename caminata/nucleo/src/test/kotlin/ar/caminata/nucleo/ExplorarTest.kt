@@ -45,6 +45,13 @@ class ExplorarTest {
         assertFalse(Explorar.esDelPais("es un futbolista español"))
     }
     @Test fun `la salud no promete de mas`() {
-        assertEquals(1, Salud.para(null).size); assertEquals(2, Salud.para(4400).size); assertEquals(3, Salud.para(6000).size)
+        val todos = Salud.para(6000); assertEquals(todos.size - 2, Salud.para(null).size); assertEquals(todos.size - 1, Salud.para(4400).size)
+        assertEquals(todos.size, todos.map { it.titulo }.toSet().size)
+        for (b in todos) { assertTrue(b.enlace.startsWith("https://"), b.titulo); assertTrue(b.fuente.contains(Regex("20[0-9]{2}")), b.titulo); assertFalse(Regex("cura|garantiza|evita que").containsMatchIn(b.texto), b.titulo) }
+    }
+    @Test fun `el dato cambia cada dia y se recorren todos sin repetir`() {
+        val d = Salud.para(null)
+        assertNotEquals(Salud.elDe(20000, 0, d), Salud.elDe(20001, 0, d))
+        assertEquals(d.toSet(), d.indices.map { Salud.elDe(20000, it, d) }.toSet())
     }
 }

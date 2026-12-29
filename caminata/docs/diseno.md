@@ -33,12 +33,14 @@ App Android gratuita, sin fines comerciales, para que personas de más de 70–7
 | Olvido | Tras 30 minutos sin moverse, el paseo se guarda y se cierra | Que el GPS no quede prendido gastando batería |
 | Lejanía | Desde 150 m, la voz dice a cuántas cuadras queda | Con el teléfono en el bolsillo no se ve la distancia |
 | Meta | Promedio propio + 10 %, de 1.000 a 8.000 | 60 y 85 años no caminan igual |
-| Clima | Open-Meteo, con la zona redondeada a 11 km | Gratis para uso no comercial |
+| Clima | Open-Meteo, con la zona redondeada a 11 km. Un pedido trae hoy y mañana, se guarda y se renueva cada 30 minutos; sin señal sirve hasta 12 horas, avisando la hora | Gratis para uso no comercial; menos datos y batería, y no se queda en blanco |
+| Beneficios | Un dato por día, con una idea para probar y su fuente (`nucleo/.../Salud.kt`) | Que haya algo nuevo cada día; el texto aclara si el estudio es chico o solo muestra una relación |
 | Datos | Pasos y álbum solo en el teléfono. La posición (redondeada a 11 m) se consulta a Google, Wikipedia y OpenStreetMap. Los recorridos se guardan solo en el teléfono | Privacidad y costo cero |
 | Registro | Optativo: nombre, edad, barrio, fecha de registro, último día de uso y versión. Firestore, plan gratuito | Saber cuántas personas la usan, con el mínimo de datos |
 | Panel | Página aparte (`registro/panel.html`) con usuario de administrador | Que nadie más pueda leer el registro |
 | Mapa | Propio, con teselas de OpenStreetMap guardadas 14 días | Sin salir de la app ni pagar; nombres de calles grandes |
 | Imagen | Paisaje de la costa pintado por la app a pantalla completa (`Paisaje.kt`) | Sin descargas ni licencias, y puede cambiar con la luz |
+| Materiales | PBR calculado en el teléfono (`Materia.kt`): relieve, cavidades y rugosidad, con brillo GGX. Se hace una vez por cambio de luz, en segundo plano | Sin descargas, licencias ni placa de video nueva |
 | Luz | Altura real del sol según fecha, hora y zona (`nucleo/.../Sol.kt`), más nubes y lluvia del pronóstico y fase de la luna | Que la app se vea como la calle en ese momento |
 | Vidrio | Desenfoque propio de una copia mínima del fondo (`Luz.kt`) | Funciona desde Android 8, sin exigir un teléfono nuevo |
 
@@ -68,7 +70,12 @@ Los umbrales del clima (`nucleo/.../Clima.kt`) son un criterio prudente del proy
 - Lee y otros, JAMA Intern Med 2019 (mujeres, 72 años en promedio): https://pubmed.ncbi.nlm.nih.gov/31141585/
 - Paluch y otros, Lancet Public Health 2022: https://pubmed.ncbi.nlm.nih.gov/35247352/
 
-Los dos últimos son observacionales: muestran asociación, no causa. Falta la revisión de un profesional de la salud.
+Lee 2019 y Paluch 2022 son observacionales: muestran asociación, no causa. Falta la revisión de un profesional de la salud.
+
+Agregados en la 0.8, contrastados el 29/12/2026 con los resúmenes originales en Europe PMC (no con los artículos completos): Sturm 2020,
+Erickson 2011, WalkBack 2024, Cochrane 2021, DiPietro 2013, del Pozo Cruz 2022, Lo 2022, Pearce 2022 y White 2019. La falta de mejora del dolor
+ya frecuente (Lo 2022) no figura en el resumen: sale de lo que el buscador citó del artículo.
+Los enlaces están en `Salud.kt`.
 
 ## Éxito a los tres meses
 La instalan sin ayuda complicada, entienden la pantalla y **vuelven a salir por su cuenta**.

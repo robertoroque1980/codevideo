@@ -6,9 +6,8 @@ import ar.caminata.nucleo.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.UUID
 
 fun cargarHistorias(contexto: Context): List<HistoriaLocal> {
@@ -77,6 +76,15 @@ class Almacen(contexto: Context) {
             putString("climaLat", (Math.round(p.lat * 10) / 10.0).toString()); putString("climaLon", (Math.round(p.lon * 10) / 10.0).toString())
         }
 
+    /** Último pronóstico recibido. Si la persona cambió de zona, no cuenta. */
+    val pronostico: Pronostico?
+        get() = prefs.getString("clima", null)?.takeIf { prefs.getString("climaZona", null) == zonaClima.toString() }?.let { t -> runCatching { ClimaRemoto.interpretar(t, prefs.getLong("climaTomado", 0)) }.getOrNull() }
+    fun guardarPronostico(texto: String, zona: Punto, tomado: Long): Pronostico {
+        val p = ClimaRemoto.interpretar(texto, tomado) // Si no se entiende, falla acá y no pisa lo guardado.
+        prefs.edit { putString("clima", texto); putString("climaZona", zona.toString()); putLong("climaTomado", tomado) }
+        return p
+    }
+
     /** Lo descubierto, del más nuevo al más viejo. */
     fun album(): List<Hallazgo> {
         val a = JSONArray(prefs.getString("album", "[]"))
@@ -134,29 +142,55 @@ class Almacen(contexto: Context) {
     private companion object { val candado = Any() }
 }
 
+/**
+ * El pronóstico de hoy y mañana, tal como llegó. Se guarda en el teléfono: el consejo se recalcula solo
+ * al pasar las horas, sin volver a pedirlo ni gastar datos.
+ */
+data class Pronostico(val tomado: Long, val ahora: HoraClima?, val nubes: Int?, val horas: Map<LocalDate, List<HoraClima>>) {
+    fun estado(momento: LocalDateTime, milisegundos: Long): EstadoClima {
+        val edad = (milisegundos - tomado) / 60_000
+        if (edad !in -5..ClimaRemoto.SIRVE) return EstadoClima.SinDatos
+        val hora = momento.hour; val hoy = horas[momento.toLocalDate()].orEmpty(); val manana = horas[momento.toLocalDate().plusDays(1)].orEmpty()
+        val previsto = hoy.firstOrNull { it.hora == hora } ?: return EstadoClima.SinDatos
+        // El dato del momento es mejor que el previsto para la hora, pero envejece rápido.
+        val fresco = ahora != null && edad <= 45
+        val actual = if (fresco) ahora!!.copy(hora = hora, probLluvia = previsto.probLluvia, uv = previsto.uv) else previsto
+        val consejo = Clima.aconsejar(hoy.map { if (it.hora == hora) actual else it }, hora, manana) ?: return EstadoClima.SinDatos
+        return EstadoClima.Listo(consejo, actual, Clima.lluviaProxima(hoy, hora, manana) ?: 0, hora, if (fresco) nubes else null, tomado, viejo = edad > 90)
+    }
+}
+
 /** Open-Meteo. Se consulta con la zona redondeada a unos 11 km. */
 object ClimaRemoto {
-    fun traer(lat: Double, lon: Double): List<HoraClima> {
-        val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&forecast_days=1" +
-            "&timezone=America%2FArgentina%2FBuenos_Aires" +
-            "&hourly=temperature_2m,apparent_temperature,precipitation_probability,wind_gusts_10m,uv_index,weather_code"
-        val c = URL(url).openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000; c.readTimeout = 10_000
-        try { return interpretar(c.inputStream.bufferedReader().use { it.readText() }) } finally { c.disconnect() }
-    }
+    /** Minutos: cada cuánto se renueva, y hasta cuándo sirve lo guardado si no hay señal. */
+    const val RENUEVA = 30L
+    const val SIRVE = 12 * 60L
+    private val campos = listOf("temperature_2m", "apparent_temperature", "precipitation_probability", "wind_gusts_10m", "uv_index", "weather_code")
 
-    fun interpretar(texto: String): List<HoraClima> {
-        val h = JSONObject(texto).getJSONObject("hourly")
+    fun direccion(p: Punto) = "https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&forecast_days=2&timezone=auto" +
+        "&current=temperature_2m,apparent_temperature,weather_code,cloud_cover,wind_gusts_10m&hourly=" + campos.joinToString(",")
+
+    /** Si falla, espera 1, 2, 4, 8, 16 y 30 minutos: vuelve pronto sin insistirle a un servicio gratuito. */
+    fun espera(fallas: Int) = if (fallas == 0) 0L else minOf(1L shl (fallas - 1).coerceAtMost(5), RENUEVA)
+    fun conviene(p: Pronostico?, ahora: Long, fallas: Int, ultimoIntento: Long) =
+        (p == null || ahora - p.tomado >= RENUEVA * 60_000 || ahora < p.tomado) && ahora - ultimoIntento >= espera(fallas) * 60_000
+
+    fun interpretar(texto: String, tomado: Long): Pronostico {
+        val j = JSONObject(texto); val h = j.getJSONObject("hourly")
         fun col(n: String) = h.getJSONArray(n)
-        val horas = col("time")
-        return (0 until horas.length()).mapNotNull { i ->
+        val cuando = col("time")
+        val horas = (0 until cuando.length()).mapNotNull { i ->
             // Una hora con datos faltantes se descarta: no se completa con ceros.
-            val campos = listOf("temperature_2m", "apparent_temperature", "precipitation_probability", "wind_gusts_10m", "uv_index", "weather_code")
             if (campos.any { col(it).isNull(i) }) return@mapNotNull null
-            HoraClima(
-                horas.getString(i).substring(11, 13).toInt(), col(campos[0]).getDouble(i), col(campos[1]).getDouble(i),
+            LocalDate.parse(cuando.getString(i).take(10)) to HoraClima(
+                cuando.getString(i).substring(11, 13).toInt(), col(campos[0]).getDouble(i), col(campos[1]).getDouble(i),
                 col(campos[2]).getInt(i), col(campos[3]).getDouble(i), col(campos[4]).getDouble(i), col(campos[5]).getInt(i),
             )
-        }
+        }.groupBy({ it.first }, { it.second })
+        val a = j.optJSONObject("current")?.takeIf { c -> listOf("temperature_2m", "apparent_temperature", "wind_gusts_10m", "weather_code").none(c::isNull) }
+        return Pronostico(
+            tomado, a?.let { HoraClima(0, it.getDouble("temperature_2m"), it.getDouble("apparent_temperature"), 0, it.getDouble("wind_gusts_10m"), 0.0, it.getInt("weather_code")) },
+            a?.takeUnless { it.isNull("cloud_cover") }?.getInt("cloud_cover"), horas,
+        )
     }
 }

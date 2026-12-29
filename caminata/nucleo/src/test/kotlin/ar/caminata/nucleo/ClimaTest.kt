@@ -22,6 +22,13 @@ class ClimaTest {
         val c = Clima.aconsejar(listOf(h(21), h(22), h(23)), 21)!!
         assertEquals("Mejor mañana", c.titulo); assertNull(c.mejorHora)
     }
+    @Test fun `si hoy ya no se puede, dice la mejor hora de manana`() {
+        val c = Clima.aconsejar(listOf(h(21)), 21, listOf(h(8, 33.0), h(9, 24.0), h(10, 24.0)))!!
+        assertNull(c.mejorHora); assertEquals(9, c.mejorManana)
+        assertNull(Clima.aconsejar(listOf(h(21)), 21, listOf(h(9, 36.0)))!!.mejorManana)
+        assertNull(Clima.aconsejar(listOf(h(10)), 10, listOf(h(9)))!!.mejorManana)
+        assertEquals(80, Clima.lluviaProxima(listOf(h(23)), 23, listOf(h(0, lluvia = 80))))
+    }
     @Test fun `de madrugada sugiere la manana`() = assertEquals(8, Clima.aconsejar((5..12).map { h(it) }, 5)!!.mejorHora)
     @Test fun `sin datos no aconseja`() { assertNull(Clima.aconsejar(emptyList(), 10)); assertNull(Clima.lluviaProxima(emptyList(), 10)) }
     @Test fun `lluvia mira tres horas`() =

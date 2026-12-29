@@ -17,14 +17,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import ar.caminata.nucleo.Clima
 import ar.caminata.nucleo.Hallazgo
 import ar.caminata.nucleo.Recorrido
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.LocalTime
+import java.time.LocalDateTime
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
@@ -55,10 +54,10 @@ private fun App() {
     // La luz sigue al sol de verdad en la zona de la persona. Se redondea para no repintar sin necesidad.
     var reloj by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { dueno.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { reloj = System.currentTimeMillis() / 300_000 * 300_000; delay(60_000) } } }
-    val codigo = (clima as? EstadoClima.Listo)?.actual?.codigo
-    val luz = remember(reloj, codigo) { Luz.ahora(almacen.zonaClima, reloj, codigo) }
+    val listo = clima as? EstadoClima.Listo
+    val luz = remember(reloj, listo?.actual?.codigo, listo?.nubes) { Luz.ahora(almacen.zonaClima, reloj, listo?.actual?.codigo, listo?.nubes) }
 
-    // Con la app a la vista: pasos cada pocos segundos, clima cada media hora.
+    // Con la app a la vista: pasos cada pocos segundos.
     LaunchedEffect(EnPaseo.activo, sinPermiso) {
         dueno.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             sinPermiso = !contexto.puedeContar()
@@ -71,13 +70,20 @@ private fun App() {
     }
     LaunchedEffect(Unit) {
         dueno.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Primero lo guardado, al instante. A internet se va solo si ya venció, y el consejo se recalcula cada minuto.
+            withContext(Dispatchers.IO) { contexto.ultimaZona() }?.let { almacen.zonaClima = it }
+            var p = almacen.pronostico
+            var fallas = 0; var intento = 0L
             while (true) {
-                val horas = withContext(Dispatchers.IO) { runCatching { almacen.zonaClima.let { ClimaRemoto.traer(it.lat, it.lon) } }.getOrNull() }
-                val ahora = LocalTime.now().hour
-                val consejo = horas?.let { Clima.aconsejar(it, ahora) }
-                clima = if (horas == null || consejo == null) EstadoClima.SinDatos
-                else EstadoClima.Listo(consejo, horas.first { it.hora == ahora }, Clima.lluviaProxima(horas, ahora) ?: 0, ahora)
-                delay(30 * 60_000L)
+                val ms = System.currentTimeMillis()
+                p?.let { clima = it.estado(LocalDateTime.now(), ms) }
+                if (ClimaRemoto.conviene(p, ms, fallas, intento)) {
+                    val zona = almacen.zonaClima; intento = ms
+                    val nuevo = withContext(Dispatchers.IO) { runCatching { almacen.guardarPronostico(String(bajar(ClimaRemoto.direccion(zona))), zona, ms) }.getOrNull() }
+                    if (nuevo != null) { p = nuevo; fallas = 0 } else fallas++
+                    clima = p?.estado(LocalDateTime.now(), ms) ?: EstadoClima.SinDatos
+                }
+                delay(60_000)
             }
         }
     }

@@ -20,6 +20,15 @@ fun Context.puedeContar() = Build.VERSION.SDK_INT < 29 || tiene(Manifest.permiss
 fun Context.sensorDePasos(): Sensor? =
     getSystemService(SensorManager::class.java).getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
 
+/** Dónde estuvo el teléfono hace poco, si ya hay permiso. No enciende el GPS: solo lee lo último que se supo. */
+@android.annotation.SuppressLint("MissingPermission")
+fun Context.ultimaZona(): ar.caminata.nucleo.Punto? = runCatching {
+    if (!tiene(Manifest.permission.ACCESS_COARSE_LOCATION)) return null
+    val g = getSystemService(android.location.LocationManager::class.java)
+    g.getProviders(true).mapNotNull(g::getLastKnownLocation).maxByOrNull { it.time }
+        ?.takeIf { System.currentTimeMillis() - it.time < 24 * 60 * 60_000L }?.let { ar.caminata.nucleo.Punto(it.latitude, it.longitude) }
+}.getOrNull()
+
 /** Lee una vez el contador que el teléfono lleva por su cuenta. */
 suspend fun leerContador(contexto: Context): Long? {
     if (!contexto.puedeContar()) return null

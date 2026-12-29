@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.*
 import androidx.core.view.WindowCompat
 import ar.caminata.nucleo.Punto
 import ar.caminata.nucleo.Sol
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /** Cuadrícula de 8 puntos: toda separación, relleno y medida sale de acá. */
@@ -102,9 +104,9 @@ data class Luz(
         }
 
         /** @param codigo código de tiempo de Open-Meteo, o null si no hay datos: ahí se pintan unas pocas nubes. */
-        fun ahora(p: Punto, milisegundos: Long, codigo: Int?) = de(
+        fun ahora(p: Punto, milisegundos: Long, codigo: Int?, cubierto: Int? = null) = de(
             Sol.en(p, milisegundos), Sol.luna(milisegundos),
-            when { codigo == null -> .3f; codigo == 0 -> .1f; codigo == 1 -> .25f; codigo == 2 -> .5f; else -> 1f }, codigo != null && codigo >= 51,
+            when { cubierto != null && (codigo ?: 0) < 51 -> cubierto / 100f; codigo == null -> .3f; codigo == 0 -> .1f; codigo == 1 -> .25f; codigo == 2 -> .5f; else -> 1f }, codigo != null && codigo >= 51,
         )
 
         val dia = de(Sol(38.0, .32), .3, .25f, false)
@@ -158,9 +160,13 @@ fun Fondo(nitido: Boolean = true, foto: ImageBitmap? = null, contenido: @Composa
     val t = IntSize(constraints.maxWidth, constraints.maxHeight)
     val borroso = remember(luz, foto, t) { if (foto == null) borrosoDe(t, 3) { paisaje(luz) } else borrosoDe(t, 5) { llenar(foto) } }
     IconosDelSistema(!luz.noche)
+    // Los materiales tardan un instante: hasta que están, se ve el paisaje liso (o el de la luz anterior).
+    val conPaisaje = nitido && foto == null
+    var materia by remember { mutableStateOf(Materia.guardada(luz, t.width, t.height)) }
+    LaunchedEffect(luz, t, conPaisaje) { if (conPaisaje) materia = withContext(Dispatchers.Default) { Materia.de(luz, t.width, t.height) } }
     // La capa aparte hace que el teléfono lo pinte una sola vez y no en cada cuadro.
     androidx.compose.foundation.Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
-        if (nitido && foto == null) paisaje(luz) else drawImage(borroso.imagen, dstSize = t, filterQuality = FilterQuality.High)
+        if (conPaisaje) paisaje(luz, materia) else drawImage(borroso.imagen, dstSize = t, filterQuality = FilterQuality.High)
     }
     CompositionLocalProvider(LocalBorroso provides remember(borroso) { mutableStateOf(borroso) }) { Box(Modifier.fillMaxSize(), content = contenido) }
 }

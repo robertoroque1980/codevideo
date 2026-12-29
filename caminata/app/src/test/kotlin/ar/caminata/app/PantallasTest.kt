@@ -144,6 +144,7 @@ class PantallasTest {
     @Test fun caminoSinGps() = foto("8-sin-ubicacion") { PantallaCamino(Busqueda.SIN_UBICACION, null, Recorrido(0, 0, 0, emptyList()), null, emptyList(), {}, {}, {}, {}, {}) }
     @Test fun historia() = foto("4-historia") { PantallaHistoria(locales.first { it.id == "local:provincias" }, false, true, {}, {}, {}) }
     @Test fun album() = foto("5-album") { Marco(Solapa.ALBUM, {}) { PantallaAlbum(locales.drop(3), false, true, {}, {}) {} } }
+    @Test @Config(sdk = [34], qualifiers = "w400dp-h1500dp-xhdpi") fun misPasosEntera() = foto("6d-pasos-entera") { Marco(Solapa.PASOS, {}) { PantallaPasos(pasos, hoy) {} } }
     @Test fun misPasos() = foto("6-pasos") { Marco(Solapa.PASOS, {}) { PantallaPasos(pasos, hoy) {} } }
     @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi", fontScale = 1.5f)
     fun letraGigante() = foto("7-hoy-letra-gigante") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
@@ -154,10 +155,27 @@ class PantallasTest {
         assertEquals(120, Almacen(contexto).registrar(5120, 60_000, dia))
         assertEquals(120, Almacen(contexto).pasosPorDia()[dia])
     }
-    @Test fun `el clima incompleto no se rellena`() {
-        val j = """{"hourly":{"time":["2026-12-26T09:00","2026-12-26T10:00"],"temperature_2m":[20.5,21],"apparent_temperature":[20,21],
-            "precipitation_probability":[null,35],"wind_gusts_10m":[10,12],"uv_index":[3,4],"weather_code":[1,3]}}"""
-        assertEquals(listOf(HoraClima(10, 21.0, 21.0, 35, 12.0, 4.0, 3)), ClimaRemoto.interpretar(j))
+    private val respuesta = """{"utc_offset_seconds":-10800,"current":{"time":"2026-12-26T10:15","interval":900,"temperature_2m":26.4,"apparent_temperature":29.1,"weather_code":3,"cloud_cover":85,"wind_gusts_10m":18.0},
+        "hourly":{"time":["2026-12-26T09:00","2026-12-26T10:00","2026-12-26T11:00","2026-12-27T09:00"],"temperature_2m":[20.5,21,22,23],"apparent_temperature":[20,21,22,23],
+        "precipitation_probability":[null,35,40,10],"wind_gusts_10m":[10,12,12,9],"uv_index":[3,4,5,2],"weather_code":[1,3,3,0]}}"""
+    @Test fun `el clima incompleto no se rellena y lo de ahora manda mientras es fresco`() {
+        val p = ClimaRemoto.interpretar(respuesta, 0L); val m = 60_000L
+        assertEquals(listOf(10, 11), p.horas[hoy]!!.map { it.hora }) // La de las 9 vino sin lluvia: se descarta.
+        val ya = p.estado(hoy.atTime(10, 20), 5 * m) as EstadoClima.Listo
+        assertEquals(HoraClima(10, 26.4, 29.1, 35, 18.0, 4.0, 3), ya.actual); assertEquals(40, ya.lluvia); assertEquals(85, ya.nubes)
+        // Una hora después y sin señal: usa lo previsto para las 11 y avisa que es viejo pasada la hora y media.
+        val luego = p.estado(hoy.atTime(11, 50), 95 * m) as EstadoClima.Listo
+        assertEquals(22.0, luego.actual.temperatura, .0); assertTrue(luego.viejo); assertNull(luego.nubes)
+        assertEquals(EstadoClima.SinDatos, p.estado(hoy.atTime(23, 0), 13 * 60 * m)); assertEquals(EstadoClima.SinDatos, p.estado(hoy.plusDays(3).atTime(10, 0), 5 * m))
+    }
+    @Test fun `el clima se pide solo cuando hace falta`() {
+        val m = 60_000L; val p = ClimaRemoto.interpretar(respuesta, 1000 * m)
+        assertTrue(ClimaRemoto.conviene(null, 1000 * m, 0, 0)); assertFalse(ClimaRemoto.conviene(p, 1010 * m, 0, 1000 * m)); assertTrue(ClimaRemoto.conviene(p, 1031 * m, 0, 1000 * m))
+        assertFalse(ClimaRemoto.conviene(null, 1003 * m, 3, 1000 * m)); assertTrue(ClimaRemoto.conviene(null, 1004 * m, 3, 1000 * m)); assertEquals(30L, ClimaRemoto.espera(40))
+        val a = Almacen(contexto); a.zonaClima = Punto(-34.51, -58.49); assertNull(a.pronostico)
+        a.guardarPronostico(respuesta, a.zonaClima, 7L); assertEquals(7L, a.pronostico!!.tomado)
+        assertTrue(runCatching { a.guardarPronostico("<html>error</html>", a.zonaClima, 9L) }.isFailure); assertEquals(7L, a.pronostico!!.tomado)
+        a.zonaClima = Punto(-34.9, -57.9); assertNull("cambió de zona", a.pronostico)
     }
     @Test fun `todas las historias tienen fuente, dibujo y zona`() = cargarHistorias(contexto).forEach {
         assertTrue(it.hallazgo.id, it.hallazgo.fuente.isNotBlank() && it.hallazgo.enlace.startsWith("https://") && it.zonas.isNotEmpty())

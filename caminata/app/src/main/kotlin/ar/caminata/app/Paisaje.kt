@@ -4,17 +4,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import kotlin.math.*
 import kotlin.random.Random
 
 private fun Color.por(o: Color) = Color(red * o.red, green * o.green, blue * o.blue, alpha)
 
-/** La costa del río a pantalla completa, pintada con la luz del momento. Todo es proporcional al tamaño. */
-fun DrawScope.paisaje(luz: Luz) = clipRect {
+/** La costa del río a pantalla completa, con la luz del momento. Sin `materia` se pinta lisa: es lo primero que se ve y lo que se desenfoca. */
+fun DrawScope.paisaje(luz: Luz, materia: Materia? = null) = clipRect {
     val w = size.width; val h = size.height
-    val hz = h * .40f // horizonte
+    val hz = h * Materia.HORIZONTE
     fun t(c: Long) = Color(c).por(luz.ambiente)
     fun halo(c: Color, x: Float, y: Float, r: Float) = drawCircle(Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), Offset(x, y), r), r, Offset(x, y))
     /** Mancha ovalada de borde suave, apoyada en el piso. */
@@ -31,9 +34,8 @@ fun DrawScope.paisaje(luz: Luz) = clipRect {
         drawCircle(Color.White.copy(alpha = oscuro * velo * (.25f + .7f * b)), w * (.0010f + .0018f * b * b), Offset(x, y))
     }
 
-    // Mirando al río desde la costa norte, el sol sale a la derecha y cruza hacia la izquierda.
-    val solX = w * (.80f - .34f * luz.avance)
-    val solY = hz - hz * .80f * (max(luz.altura, 0f) / 78f).pow(.62f) - min(luz.altura, 0f) * -h * .006f
+    // Sol: el mismo lugar desde donde ilumina los materiales.
+    val solX = w * Foco.solX(luz); val solY = h * Foco.solY(luz)
     if (luz.altura > -8f) {
         halo(luz.brillo.copy(alpha = (.45f + .40f * dorado) * velo), solX, solY, w * (.70f + .35f * dorado))
         halo(luz.brillo.copy(alpha = .75f * velo), solX, solY, w * .20f)
@@ -41,7 +43,7 @@ fun DrawScope.paisaje(luz: Luz) = clipRect {
     }
     // Luna, con la fase del día. En el hemisferio sur crece desde la izquierda.
     if (oscuro > 0f && !luz.lluvia) {
-        val c = Offset(w * .74f, hz * .34f); val r = w * .055f
+        val c = Offset(w * Foco.LUNA_X, h * Foco.LUNA_Y); val r = w * .055f
         val lleno = (1 - cos(luz.luna * 2 * PI.toFloat())) / 2
         halo(Color(0xFFDCE6FF).copy(alpha = .38f * oscuro * lleno * velo), c.x, c.y, w * .42f)
         drawCircle(Color(0xFFDCE6FF).copy(alpha = .07f * oscuro), r, c)
@@ -78,15 +80,18 @@ fun DrawScope.paisaje(luz: Luz) = clipRect {
     // Río color de león: refleja el cielo cerca del horizonte
     val rio = t(0xFFB98D60)
     drawRect(Brush.verticalGradient(0f to mezclar(rio, luz.cielo[3], .62f), .35f to mezclar(rio, luz.cielo[2], .34f), 1f to mezclar(rio, luz.cielo[1], .14f), startY = hz, endY = h * .66f), Offset(0f, hz), Size(w, h * .3f))
+    fun lamina(i: ImageBitmap, x: Float, y: Float, an: Float, al: Float, modo: BlendMode = BlendMode.SrcOver, fuerza: Float = 1f) =
+        drawImage(i, dstOffset = IntOffset(x.roundToInt(), y.roundToInt()), dstSize = IntSize(an.roundToInt(), al.roundToInt()), alpha = fuerza, blendMode = modo, filterQuality = FilterQuality.Medium)
+    materia?.let { lamina(it.agua, 0f, hz, w, h * (Materia.FIN_AGUA - Materia.HORIZONTE)) }
     val olas = Random(11)
-    repeat(110) {
+    if (materia == null) repeat(110) {
         val p = olas.nextFloat().pow(1.6f); val y = hz + h * .20f * p + 1; val largo = w * (.015f + .09f * p) * (.5f + olas.nextFloat()); val ox = olas.nextFloat() * w
         drawLine((if (it % 3 == 0) Color.White else luz.cielo[2]).copy(alpha = .10f + .16f * p), Offset(ox, y), Offset(ox + largo, y), h * (.0006f + .0016f * p), StrokeCap.Round)
     }
     // Camino de luz sobre el agua, del sol o de la luna
     val reflejo = if (luz.altura > -4f) (.30f + .62f * dorado) * velo else if (luz.lluvia) 0f else .55f * oscuro * velo
     val rx = if (luz.altura > -4f) solX else w * .74f
-    repeat(64) {
+    if (materia == null) repeat(64) {
         val p = it / 64f; val y = hz + h * .19f * p + 1; val a = w * (.018f + .085f * p) * (.35f + olas.nextFloat())
         val o = rx + (olas.nextFloat() - .5f) * w * (.02f + .09f * p)
         drawLine((if (luz.noche) Color(0xFFE8EEFF) else mezclar(luz.brillo, Color.White, .35f)).copy(alpha = reflejo * (1 - p * .6f)), Offset(o - a / 2, y), Offset(o + a / 2, y), h * (.0010f + .0020f * p), StrokeCap.Round)
@@ -105,9 +110,10 @@ fun DrawScope.paisaje(luz: Luz) = clipRect {
     velero(w * .40f, hz + h * .052f, w * .085f, 0xFFB5482E)
 
     // Costa: tres planos de pasto, del más lejano al más cercano
-    fun loma(y0: Float, c1: Float, c2: Float, y1: Float, arriba: Color, abajo: Color) = drawPath(Path().apply {
+    fun contorno(y0: Float, c1: Float, c2: Float, y1: Float) = Path().apply {
         moveTo(0f, h * y0); cubicTo(w * .30f, h * c1, w * .65f, h * c2, w, h * y1); lineTo(w, h); lineTo(0f, h); close()
-    }, Brush.verticalGradient(listOf(arriba, abajo), startY = h * min(y0, y1), endY = h * 1f))
+    }
+    fun loma(y0: Float, c1: Float, c2: Float, y1: Float, arriba: Color, abajo: Color) = drawPath(contorno(y0, c1, c2, y1), Brush.verticalGradient(listOf(arriba, abajo), startY = h * min(y0, y1), endY = h * 1f))
     val pasto = mezclar(t(0xFF8FB35E), luz.brillo, .22f * dorado)
     // Arboleda lejana sobre la costa izquierda
     val bosque = Random(3)
@@ -115,12 +121,17 @@ fun DrawScope.paisaje(luz: Luz) = clipRect {
     loma(.515f, .520f, .575f, .555f, mezclar(pasto, luz.cielo[3], .20f), t(0xFF6E9350))
     loma(.560f, .600f, .575f, .610f, pasto, t(0xFF557B41))
 
+    fun piso(i: ImageBitmap) = lamina(i, 0f, h * Materia.INICIO_SUELO, w, h * (1 - Materia.INICIO_SUELO), BlendMode.Overlay)
+    materia?.let { m -> clipPath(contorno(.515f, .520f, .575f, .555f)) { piso(m.pasto) } }
+
     // Sendero en S que se angosta hacia el agua
     val sendero = Path().apply {
         moveTo(w * .16f, h * 1.01f); cubicTo(w * .20f, h * .84f, w * .84f, h * .76f, w * .66f, h * .655f); cubicTo(w * .60f, h * .615f, w * .50f, h * .600f, w * .53f, h * .562f)
         lineTo(w * .555f, h * .562f); cubicTo(w * .545f, h * .600f, w * .70f, h * .610f, w * .765f, h * .655f); cubicTo(w * 1.02f, h * .78f, w * .68f, h * .86f, w * .74f, h * 1.01f); close()
     }
     drawPath(sendero, Brush.verticalGradient(listOf(mezclar(t(0xFFF6E8CC), luz.brillo, .25f * dorado).copy(alpha = 0f), mezclar(t(0xFFF6E8CC), luz.brillo, .25f * dorado), t(0xFFE8D4AD), t(0xFFDCC59C)), startY = h * .555f, endY = h))
+
+    materia?.let { m -> clipPath(sendero) { piso(m.sendero) } }
 
     // Sombras largas cuando el sol está bajo
     val baja = (1 - luz.altura / 60f).coerceIn(.15f, 1f) * if (luz.altura > 0) velo else .25f
@@ -134,10 +145,16 @@ fun DrawScope.paisaje(luz: Luz) = clipRect {
         val r = Random(semilla); val cy = base - alto
         sombra(px, base, e * .95f)
         val tronco = t(0xFF5D4632)
-        drawPath(Path().apply {
+        val palo = Path().apply {
             moveTo(px - e * .10f, base + e * .02f); cubicTo(px - e * .03f, base - alto * .3f, px - e * .07f, base - alto * .5f, px - e * .22f, cy)
             lineTo(px + e * .24f, cy); cubicTo(px + e * .05f, base - alto * .5f, px + e * .05f, base - alto * .3f, px + e * .12f, base + e * .02f); close()
-        }, Brush.horizontalGradient(listOf(tronco, mezclar(tronco, Color.Black, .35f)), startX = px - e * .12f, endX = px + e * .12f))
+        }
+        drawPath(palo, Brush.horizontalGradient(listOf(tronco, mezclar(tronco, Color.Black, .35f)), startX = px - e * .12f, endX = px + e * .12f))
+        if (materia != null) {
+            clipPath(palo) { var y = base - alto; val paso = e * .9f; while (y < base + e * .05f) { lamina(materia.corteza, px - e * .24f, y, e * .48f, paso, BlendMode.Overlay); y += paso } }
+            lamina(if (tonos[0] == 0xFF6A5590) materia.jacaranda else materia.arbol, px - 1.15f * e, cy - 1.0f * e, 2.3f * e, 2.0f * e)
+            return
+        }
         val lado = if (solX < px) -1f else 1f
         val capas = listOf(Triple(tonos[0], 110, .15f), Triple(tonos[1], 420, .068f), Triple(tonos[2], 420, .036f))
         capas.forEachIndexed { k, (tono, n, hoja) ->

@@ -16,8 +16,8 @@ android {
         applicationId = "ar.caminata.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.7"
+        versionCode = 8
+        versionName = "0.8"
         buildConfigField("String", "PROYECTO", "\"${firebase.getProperty("proyecto", "")}\"")
         buildConfigField("String", "CONTACTO", "\"${firebase.getProperty("contacto", "")}\"")
         buildConfigField("String", "CLAVE", "\"${firebase.getProperty("clave", "")}\"")

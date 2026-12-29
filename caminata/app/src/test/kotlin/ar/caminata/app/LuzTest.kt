@@ -39,6 +39,15 @@ class LuzTest {
         for (e in listOf(Letra.nota, Letra.cuerpo, Letra.titulo, Letra.titular, Letra.cifra)) assertEquals(0f, e.lineHeight.value % 8, 0f)
     }
 
+    @Test fun `el reflejo del agua cae debajo del sol y no hay huecos en los arboles`() {
+        val l = luz(9.0, .1); val m = Materia.de(l, 530, 1150); val a = m.agua.asAndroidBitmap()
+        fun claridad(x: Int) = (x - 25..x + 25).sumOf { i -> (0 until a.height).sumOf { a.getPixel(i, it) shr 16 and 255 } }
+        val sol = (Foco.solX(l) * a.width).toInt()
+        assertTrue(claridad(sol) > claridad(60) * 1.05)
+        for (c in listOf(m.arbol, m.jacaranda)) for (x in 140..260) for (y in 140..260) assertEquals(255, c.asAndroidBitmap().getPixel(x, y) ushr 24)
+        assertSame("la misma luz no se calcula dos veces", m, Materia.de(l, 530, 1150))
+    }
+
     @Test fun `el paisaje cambia con el dia`() {
         val casos = listOf(
             "a-amanecer" to luz(1.0, .02), "b-manana" to luz(22.0, .2), "c-mediodia" to luz(76.0, .5, .1f), "d-tarde" to luz(9.0, .9),
@@ -47,7 +56,7 @@ class LuzTest {
         val hoja = Bitmap.createBitmap(4 * 540, 2 * 1160, Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(hoja)
         val tonos = casos.mapIndexed { i, (_, l) ->
             val b = ImageBitmap(530, 1150)
-            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(b), Size(530f, 1150f)) { paisaje(l) }
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(b), Size(530f, 1150f)) { paisaje(l, Materia.de(l, 530, 1150)) }
             c.drawBitmap(b.asAndroidBitmap(), i % 4 * 540f, i / 4 * 1160f, null)
             b.asAndroidBitmap().getPixel(265, 40)
         }
