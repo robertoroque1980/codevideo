@@ -38,6 +38,16 @@ App Android gratuita, sin fines comerciales, para que personas de más de 70–7
 | Registro | Optativo: nombre, edad, barrio, fecha de registro, último día de uso y versión. Firestore, plan gratuito | Saber cuántas personas la usan, con el mínimo de datos |
 | Panel | Página aparte (`registro/panel.html`) con usuario de administrador | Que nadie más pueda leer el registro |
 | Mapa | Propio, con teselas de OpenStreetMap guardadas 14 días | Sin salir de la app ni pagar; nombres de calles grandes |
+| Imagen | Paisaje de la costa pintado por la app a pantalla completa (`Paisaje.kt`) | Sin descargas ni licencias, y puede cambiar con la luz |
+| Luz | Altura real del sol según fecha, hora y zona (`nucleo/.../Sol.kt`), más nubes y lluvia del pronóstico y fase de la luna | Que la app se vea como la calle en ese momento |
+| Vidrio | Desenfoque propio de una copia mínima del fondo (`Luz.kt`) | Funciona desde Android 8, sin exigir un teléfono nuevo |
+
+## Sistema visual (0.7)
+- **Jerarquía:** un solo elemento macizo por pantalla, el botón principal. Después números, títulos, texto y notas.
+- **Cuadrícula de 8 puntos** (`Esp`). `LuzTest` falla si aparece otra medida en `Pantallas.kt`.
+- **Escala tipográfica** (`Letra`): 18, 24, 32, 40 y 56, con renglones múltiplos de 8. Nada por debajo de 18, salvo el crédito del mapa.
+- **Contraste:** `LuzTest` exige 4,5 a 1 en todo texto sobre vidrio, a cualquier hora y con fondo blanco o negro puros.
+- **Sin animaciones:** cuidan la batería y evitan mareos.
 
 Los umbrales del clima (`nucleo/.../Clima.kt`) son un criterio prudente del proyecto, no una norma médica.
 

@@ -21,8 +21,6 @@ object Pal {
     val apagado = Color(0xFFD5DEDF); val textoSuave = Color(0xFF465548)
 }
 
-enum class Cielo { SOL, NUBE, LLUVIA, NOCHE }
-
 private fun DrawScope.r(c: Color, x: Float, y: Float, w: Float, h: Float, radio: Float = 0f) =
     drawRoundRect(c, Offset(x * size.width, y * size.height), Size(w * size.width, h * size.height), CornerRadius(radio * size.width))
 private fun DrawScope.o(c: Color, x: Float, y: Float, radio: Float) =
@@ -34,44 +32,6 @@ private fun DrawScope.pol(c: Color, vararg p: Float) = drawPath(Path().apply {
     for (i in 2 until p.size step 2) lineTo(p[i] * size.width, p[i + 1] * size.height)
     close()
 }, c)
-
-/** Portada: el río color de león, la arboleda y el camino, con el cielo del momento. */
-@Composable
-fun Escena(cielo: Cielo, modifier: Modifier) = Canvas(modifier) {
-    clipRect {
-        val noche = cielo == Cielo.NOCHE
-        drawRect(when (cielo) { Cielo.SOL -> Pal.cielo; Cielo.NUBE -> Color(0xFFCAD8DC); Cielo.LLUVIA -> Pal.gris; Cielo.NOCHE -> Color(0xFF26384A) })
-        when (cielo) {
-            Cielo.SOL -> { o(Pal.sol.copy(alpha = .3f), .78f, .24f, .13f); o(Pal.sol, .78f, .24f, .09f) }
-            Cielo.NOCHE -> { o(Color(0xFFF4EBCB), .78f, .24f, .07f); o(Color(0xFF26384A), .81f, .21f, .06f) }
-            else -> {
-                val n = if (cielo == Cielo.LLUVIA) Color(0xFF6F828B) else Pal.blanco
-                o(n, .66f, .26f, .07f); o(n, .75f, .20f, .09f); o(n, .85f, .26f, .07f); r(n, .60f, .26f, .32f, .14f, .06f)
-                if (cielo == Cielo.LLUVIA) for (k in 0..4) l(Pal.blanco, .64f + k * .06f, .46f, .62f + k * .06f, .56f, .008f)
-            }
-        }
-        // Río y velero
-        r(if (noche) Color(0xFF5E5148) else Pal.rio, 0f, .58f, 1f, .42f)
-        for (k in 0..3) l(Pal.rioClaro, .12f + k * .22f, .63f + (k % 2) * .04f, .22f + k * .22f, .63f + (k % 2) * .04f, .006f)
-        pol(Pal.blanco, .40f, .34f, .40f, .57f, .50f, .57f); pol(Pal.teja, .385f, .40f, .385f, .57f, .33f, .57f)
-        pol(Pal.oliva, .32f, .585f, .51f, .585f, .48f, .63f, .35f, .63f)
-        // Costa y camino
-        drawPath(Path().apply {
-            moveTo(0f, size.height * .74f)
-            cubicTo(size.width * .3f, size.height * .66f, size.width * .6f, size.height * .86f, size.width, size.height * .72f)
-            lineTo(size.width, size.height); lineTo(0f, size.height); close()
-        }, Pal.hoja)
-        drawPath(Path().apply {
-            moveTo(size.width * .1f, size.height * 1.02f)
-            cubicTo(size.width * .35f, size.height * .82f, size.width * .6f, size.height * .98f, size.width * 1.02f, size.height * .82f)
-        }, Color(0xFFF3E6CB), style = Stroke(size.width * .05f, cap = StrokeCap.Round))
-        // Árboles
-        for ((x, e) in listOf(.09f to 1f, .22f to .75f)) {
-            l(Color(0xFF6B4A2F), x, .80f, x, .55f, .02f * e)
-            o(Pal.oliva, x, .46f, .085f * e); o(Pal.hoja, x + .03f, .42f, .05f * e)
-        }
-    }
-}
 
 /** Ilustración de respaldo cuando no hay foto libre. */
 @Composable
@@ -149,16 +109,16 @@ fun Lamina(nombre: String, modifier: Modifier, apagado: Boolean = false) = Canva
 
 /** Signos simples para lo que se entiende mejor sin leer. */
 @Composable
-fun Signo(nombre: String, modifier: Modifier, color: Color = Pal.oliva) = Canvas(modifier) {
+fun Signo(nombre: String, modifier: Modifier, color: Color = LocalLuz.current.acento, hueco: Color = if (LocalLuz.current.noche) Color(0xFF1B2836) else Pal.niebla) = Canvas(modifier) {
     when (nombre) {
         "hoy" -> { pol(color, .08f, .50f, .5f, .10f, .92f, .50f); r(color, .20f, .48f, .60f, .42f, .04f) }
-        "album" -> { r(color, .10f, .16f, .80f, .68f, .08f); o(Pal.niebla, .34f, .38f, .08f); pol(Pal.niebla, .18f, .74f, .48f, .48f, .60f, .58f, .70f, .50f, .82f, .74f) }
-        "mapa" -> { pol(color, .08f, .20f, .36f, .10f, .64f, .22f, .92f, .12f, .92f, .82f, .64f, .92f, .36f, .80f, .08f, .90f); l(Pal.niebla, .36f, .16f, .36f, .74f, .035f); l(Pal.niebla, .64f, .28f, .64f, .86f, .035f) }
+        "album" -> { r(color, .10f, .16f, .80f, .68f, .08f); o(hueco, .34f, .38f, .08f); pol(hueco, .18f, .74f, .48f, .48f, .60f, .58f, .70f, .50f, .82f, .74f) }
+        "mapa" -> { pol(color, .08f, .20f, .36f, .10f, .64f, .22f, .92f, .12f, .92f, .82f, .64f, .92f, .36f, .80f, .08f, .90f); l(hueco, .36f, .16f, .36f, .74f, .035f); l(hueco, .64f, .28f, .64f, .86f, .035f) }
         "pasos" -> { r(color, .10f, .55f, .20f, .35f, .05f); r(color, .40f, .32f, .20f, .58f, .05f); r(color, .70f, .10f, .20f, .80f, .05f) }
         "agua" -> { r(Color(0xFF4F9DB8), .28f, .28f, .44f, .66f, .10f); r(color, .38f, .06f, .24f, .18f, .04f); r(Pal.blanco, .28f, .50f, .44f, .18f) }
         "zapatilla" -> { pol(Pal.teja, .06f, .30f, .30f, .30f, .42f, .48f, .90f, .60f, .94f, .74f, .06f, .74f); r(Pal.tinta, .04f, .72f, .92f, .12f, .05f); l(Pal.blanco, .40f, .56f, .50f, .46f, .03f); l(Pal.blanco, .52f, .60f, .62f, .50f, .03f) }
         "frenar" -> { o(Pal.teja, .5f, .5f, .46f); r(Pal.blanco, .32f, .28f, .12f, .44f, .03f); r(Pal.blanco, .56f, .28f, .12f, .44f, .03f) }
-        "gota" -> { pol(Color(0xFF2F7F9C), .5f, .04f, .80f, .56f, .20f, .56f); o(Color(0xFF2F7F9C), .5f, .64f, .315f) }
+        "gota" -> { pol(Color(0xFF3E94B5), .5f, .04f, .80f, .56f, .20f, .56f); o(Color(0xFF3E94B5), .5f, .64f, .315f) }
         "tilde" -> { l(color, .16f, .54f, .40f, .78f, .14f); l(color, .40f, .78f, .86f, .24f, .14f) }
     }
 }

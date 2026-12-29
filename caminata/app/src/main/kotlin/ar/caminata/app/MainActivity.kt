@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(b)
         enableEdgeToEdge()
         ContadorWorker.programar(this)
-        setContent { Tema { App() } }
+        setContent { App() }
     }
 }
 
@@ -51,8 +51,14 @@ private fun App() {
     val recorridos = remember(EnPaseo.activo) { almacen.recorridos() }
     val album = remember(EnPaseo.deEstePaseo) { almacen.album() }
 
-    // Con la app a la vista: pasos cada pocos segundos, clima cada media hora.
     val dueno = LocalLifecycleOwner.current
+    // La luz sigue al sol de verdad en la zona de la persona. Se redondea para no repintar sin necesidad.
+    var reloj by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { dueno.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { reloj = System.currentTimeMillis() / 300_000 * 300_000; delay(60_000) } } }
+    val codigo = (clima as? EstadoClima.Listo)?.actual?.codigo
+    val luz = remember(reloj, codigo) { Luz.ahora(almacen.zonaClima, reloj, codigo) }
+
+    // Con la app a la vista: pasos cada pocos segundos, clima cada media hora.
     LaunchedEffect(EnPaseo.activo, sinPermiso) {
         dueno.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             sinPermiso = !contexto.puedeContar()
@@ -113,7 +119,7 @@ private fun App() {
         if (registro) registro = false else if (historia != null) cerrarHistoria() else if (resumen != null) { Voz.callar(); resumen = null } else if (enCamino) enCamino = false else solapa = Solapa.HOY
     }
 
-    when {
+    Tema(luz) { when {
         bienvenida -> PantallaBienvenida { almacen.bienvenidaVista = true; bienvenida = false }
         registro -> PantallaRegistro(
             almacen.persona,
@@ -140,13 +146,13 @@ private fun App() {
             alAbrir = { abierta = it },
             alTerminar = { Voz.callar(); resumen = EnPaseo.recorrido() to EnPaseo.deEstePaseo; PaseoService.terminar(contexto); enCamino = false },
         )
-        else -> Marco(solapa, { solapa = it }) {
+        else -> Marco(solapa, { solapa = it }) { barra ->
             when (solapa) {
                 Solapa.HOY -> PantallaHoy(clima, pasos, LocalDate.now(), album.size, contexto.sensorDePasos() != null, EnPaseo.activo, salir)
                 Solapa.ALBUM -> PantallaAlbum(album, Voz.hablando, Voz.disponible, { escucharTodo(album) }, { Voz.probarOtra(contexto) }) { abierta = it }
-                Solapa.MAPA -> PantallaMapa(EnPaseo.aca, recorridos, if (EnPaseo.activo) EnPaseo.camino else emptyList(), album) { abierta = it }
+                Solapa.MAPA -> PantallaMapa(EnPaseo.aca, recorridos, if (EnPaseo.activo) EnPaseo.camino else emptyList(), album, barra) { abierta = it }
                 Solapa.PASOS -> PantallaPasos(pasos, LocalDate.now(), if (Registro.activo) ({ registro = true }) else null, verFuente)
             }
         }
-    }
+    } }
 }

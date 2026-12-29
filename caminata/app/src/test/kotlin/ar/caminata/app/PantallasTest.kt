@@ -35,8 +35,8 @@ class PantallasTest {
         Consejo(Nivel.CUIDADO, "Se puede, con cuidado", "Hace calor. Lleve agua y busque la sombra.", 18), HoraClima(10, 27.0, 29.0, 20, 15.0, 5.0, 0), 20, 10,
     )
 
-    private fun foto(nombre: String, c: @Composable () -> Unit) {
-        regla.setContent { Tema(c) }
+    private fun foto(nombre: String, luz: Luz = Luz.dia, c: @Composable () -> Unit) {
+        regla.setContent { Tema(luz, c) }
         val f = File("build/pantallas/$nombre.png").apply { parentFile!!.mkdirs() }
         repeat(8) { Thread.sleep(60); regla.waitForIdle() } // Las imágenes del mapa se leen en otro hilo.
         val vista = regla.activity.window.decorView
@@ -110,6 +110,18 @@ class PantallasTest {
         Voz.callar()
     }
     @Test fun hoy() = foto("2-hoy") { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
+    private val atardecer = Luz.de(Sol(3.0, .97), .3, .3f, false)
+    private val noche = Luz.de(Sol(-30.0, 1.0), .4, .1f, false)
+    @Test fun hoyAtardecer() = foto("2b-hoy-atardecer", atardecer) { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
+    @Test fun hoyNoche() = foto("2c-hoy-noche", noche) { Marco(Solapa.HOY, {}) { PantallaHoy(clima, pasos, hoy, 2, true, false) {} } }
+    @Test fun misPasosNoche() = foto("6c-pasos-noche", noche) { Marco(Solapa.PASOS, {}) { PantallaPasos(pasos, hoy) {} } }
+    @Test fun registroNoche() = foto("1d-registro-noche", noche) { PantallaRegistro(null, { _, _, _ -> }, {}) }
+    @Test fun historiaConFoto() {
+        val url = "https://prueba/foto.jpg"; val f = Bitmap.createBitmap(1200, 800, Bitmap.Config.ARGB_8888)
+        Canvas(f).drawPaint(android.graphics.Paint().apply { shader = android.graphics.LinearGradient(0f, 0f, 1200f, 800f, 0xFF2F6E9C.toInt(), 0xFFD98A4A.toInt(), android.graphics.Shader.TileMode.CLAMP) })
+        java.io.File(java.io.File(contexto.filesDir, "fotos").apply { mkdirs() }, url.hashCode().toUInt().toString(16)).outputStream().use { f.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        foto("4b-historia-foto") { PantallaHistoria(locales.first().copy(foto = url), false, true, {}, {}, {}) }
+    }
     private val locales get() = cargarHistorias(contexto).map { it.hallazgo }
     private val olivos = Lugar("Corrientes", 1441, listOf("Olivos", "Vicente López"))
     private val recorrido = Recorrido(1, 640, 9, (0..9).map { Punto(-34.5080 + it * .0003, -58.4830 + it * .0004) })
@@ -123,7 +135,7 @@ class PantallasTest {
             Teselas.archivo(contexto, 16, (c.x / 256).toInt() + x, (c.y / 256).toInt() + y).outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
-    @Test fun mapa() { mapaDePrueba(); foto("6b-mapa") { Marco(Solapa.MAPA, {}) { PantallaMapa(recorrido.puntos.last(), listOf(recorrido), recorrido.puntos, conPunto) {} } } }
+    @Test fun mapa() { mapaDePrueba(); foto("6b-mapa") { Marco(Solapa.MAPA, {}) { PantallaMapa(recorrido.puntos.last(), listOf(recorrido), recorrido.puntos, conPunto, it) {} } } }
     @Test fun resumen() { mapaDePrueba(); foto("9-resumen") { PantallaResumen(recorrido, conPunto, false, true, {}, {}) } }
     @Test fun `el recorrido se guarda en el telefono`() {
         Almacen(contexto).guardar(recorrido); assertEquals(listOf(recorrido), Almacen(contexto).recorridos())

@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,7 +16,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -27,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ar.caminata.nucleo.*
@@ -65,6 +67,8 @@ object Teselas {
 fun MapaPropio(
     aca: Punto?, recorridos: List<List<Punto>>, actual: List<Punto>, hallazgos: List<Hallazgo>, movible: Boolean,
     modifier: Modifier, alAbrir: (Hallazgo) -> Unit = {}, alTocar: () -> Unit = {},
+    /** A qué altura de la pantalla queda la persona, y cuánto tapa la barra de abajo. */
+    foco: Float = .5f, abajo: Dp = 0.dp,
 ) {
     val contexto = LocalContext.current
     val inicio = aca ?: hallazgos.firstNotNullOfOrNull { it.punto } ?: recorridos.lastOrNull()?.lastOrNull() ?: Punto(-34.508, -58.48)
@@ -77,7 +81,7 @@ fun MapaPropio(
         val escala = LocalDensity.current.density
         val ancho = constraints.maxWidth.toFloat()
         val alto = constraints.maxHeight.toFloat()
-        val centro = Mapa.aMundo(centroPunto, z)
+        val centro = Mapa.aMundo(centroPunto, z).let { Mundo(it.x, it.y + (.5 - foco) * alto / escala) }
         val visibles = Mapa.visibles(centro, (ancho / escala).toDouble(), (alto / escala).toDouble(), z)
         val imagenes = remember { mutableStateMapOf<Triple<Int, Int, Int>, ImageBitmap>() }
         LaunchedEffect(z, visibles) {
@@ -91,25 +95,10 @@ fun MapaPropio(
         val tocar by rememberUpdatedState(alTocar)
         val abrir by rememberUpdatedState(alAbrir)
 
-        Canvas(
-            Modifier.fillMaxSize()
-                .pointerInput(movible) {
-                    detectTapGestures { t ->
-                        val h = if (movible) pines.minByOrNull { hypot(it.second.x - t.x, it.second.y - t.y) }?.takeIf { hypot(it.second.x - t.x, it.second.y - t.y) < 36.dp.toPx() } else null
-                        if (h != null) abrir(h.first) else tocar()
-                    }
-                }
-                .pointerInput(movible, z) {
-                    if (movible) detectDragGestures { cambio, d ->
-                        cambio.consume(); sigue = false
-                        val m = Mapa.aMundo(centroAhora, z)
-                        centroPunto = Mapa.aPunto(Mundo(m.x - d.x / escala, m.y - d.y / escala), z)
-                    }
-                },
-        ) {
+        val dibujar: DrawScope.(Map<Triple<Int, Int, Int>, ImageBitmap>) -> Unit = { listas ->
             val lado = ceil(Mapa.LADO * escala).toInt()
             visibles.forEach { (x, y) ->
-                imagenes[Triple(z, x, y)]?.let { img ->
+                listas[Triple(z, x, y)]?.let { img ->
                     drawImage(
                         img, dstOffset = IntOffset(floor((x * Mapa.LADO - centro.x) * escala + ancho / 2).toInt(), floor((y * Mapa.LADO - centro.y) * escala + alto / 2).toInt()),
                         dstSize = IntSize(lado, lado), filterQuality = FilterQuality.High,
@@ -129,8 +118,35 @@ fun MapaPropio(
             }
             aca?.let { val o = pantalla(it); drawCircle(Pal.blanco, 15.dp.toPx(), o); drawCircle(Color(0xFF1F6FB2), 11.dp.toPx(), o) }
         }
-        Text("© OpenStreetMap", Modifier.align(Alignment.BottomStart).background(Color(0xCCFFFFFF)).padding(horizontal = 6.dp, vertical = 2.dp), fontSize = 13.sp, color = Pal.tinta)
-        if (movible) Column(Modifier.align(Alignment.BottomEnd).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.End) {
+        // El mismo mapa, mínimo y desenfocado, para los vidrios que flotan encima.
+        val vidrio = LocalBorroso.current
+        LaunchedEffect(centro, visibles, imagenes.size, actual.size, hallazgos.size) {
+            val listas = imagenes.toMap()
+            vidrio.value = withContext(Dispatchers.Default) {
+                borrosoDe(IntSize(ancho.toInt(), alto.toInt()), 2) { drawRect(Color(0xFFDDE3DC)); val e = size.width / ancho; withTransform({ scale(e, e, Offset.Zero) }) { dibujar(listas) } }
+            }
+        }
+
+        Canvas(
+            Modifier.fillMaxSize()
+                .pointerInput(movible) {
+                    detectTapGestures { t ->
+                        val h = if (movible) pines.minByOrNull { hypot(it.second.x - t.x, it.second.y - t.y) }?.takeIf { hypot(it.second.x - t.x, it.second.y - t.y) < 36.dp.toPx() } else null
+                        if (h != null) abrir(h.first) else tocar()
+                    }
+                }
+                .pointerInput(movible, z) {
+                    if (movible) detectDragGestures { cambio, d ->
+                        cambio.consume(); sigue = false
+                        val m = Mapa.aMundo(centroAhora, z)
+                        centroPunto = Mapa.aPunto(Mundo(m.x - d.x / escala, m.y - d.y / escala), z)
+                    }
+                },
+        ) {
+            dibujar(imagenes)
+        }
+        Text("© OpenStreetMap", (if (movible) Modifier.align(Alignment.BottomStart).padding(start = Esp.uno, bottom = abajo) else Modifier.align(Alignment.TopStart).statusBarsPadding().padding(Esp.medio)).clip(FormaChica).background(Color(0xCCFFFFFF)).padding(horizontal = Esp.medio), fontSize = 14.sp, color = Pal.tinta)
+        if (movible) Column(Modifier.align(Alignment.BottomEnd).padding(end = Esp.uno, bottom = abajo + Esp.medio), verticalArrangement = Arrangement.spacedBy(Esp.medio), horizontalAlignment = Alignment.End) {
             if (!sigue && aca != null) BotonMapa("Dónde estoy", "Dónde estoy") { sigue = true }
             BotonMapa("+", "Acercar") { z = (z + 1).coerceAtMost(18) }
             BotonMapa("−", "Alejar") { z = (z - 1).coerceAtLeast(12) }
@@ -139,8 +155,10 @@ fun MapaPropio(
 }
 
 @Composable
-private fun BotonMapa(texto: String, descripcion: String, alTocar: () -> Unit) = Box(
-    Modifier.heightIn(min = 60.dp).widthIn(min = 60.dp).clip(RoundedCornerShape(18.dp)).background(Pal.oliva)
-        .clickable(role = Role.Button, onClick = alTocar).semantics { contentDescription = descripcion }.padding(horizontal = 16.dp),
-    contentAlignment = Alignment.Center,
-) { Text(texto, color = Pal.blanco, fontSize = if (texto.length == 1) 34.sp else 20.sp, fontWeight = FontWeight.Bold) }
+private fun BotonMapa(texto: String, descripcion: String, alTocar: () -> Unit) = Vidrio(
+    Modifier.clip(FormaCapa).clickable(role = Role.Button, onClick = alTocar).semantics { contentDescription = descripcion }, FormaCapa,
+) {
+    Box(Modifier.heightIn(min = Esp.toque).widthIn(min = Esp.toque).padding(horizontal = Esp.uno), contentAlignment = Alignment.Center) {
+        Text(texto, color = LocalLuz.current.acento, style = if (texto.length == 1) Letra.titulo else Letra.cuerpo, fontWeight = FontWeight.Bold)
+    }
+}
