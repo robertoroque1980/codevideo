@@ -47,6 +47,7 @@ private fun App() {
     var clima by remember { mutableStateOf<EstadoClima>(EstadoClima.Cargando) }
     var abierta by remember { mutableStateOf<Hallazgo?>(null) }
     var sinPermiso by remember { mutableStateOf(!contexto.puedeContar()) }
+    var privacidad by remember { mutableStateOf(false) }
     var resumen by remember { mutableStateOf<Pair<Recorrido, List<Hallazgo>>?>(null) }
     val recorridos = remember(EnPaseo.activo) { almacen.recorridos() }
     val album = remember(EnPaseo.deEstePaseo) { almacen.album() }
@@ -126,17 +127,18 @@ private fun App() {
 
     val historia = EnPaseo.historia ?: abierta
     val cerrarHistoria = { Voz.callar(); EnPaseo.historia = null; abierta = null }
-    BackHandler(registro && !bienvenida && almacen.registroVisto || historia != null || resumen != null || enCamino || solapa != Solapa.HOY) {
-        if (registro) registro = false else if (historia != null) cerrarHistoria() else if (resumen != null) { Voz.callar(); resumen = null } else if (enCamino) enCamino = false else solapa = Solapa.HOY
+    BackHandler(privacidad || registro && !bienvenida && almacen.registroVisto || historia != null || resumen != null || enCamino || solapa != Solapa.HOY) {
+        if (privacidad) privacidad = false else if (registro) registro = false else if (historia != null) cerrarHistoria() else if (resumen != null) { Voz.callar(); resumen = null } else if (enCamino) enCamino = false else solapa = Solapa.HOY
     }
 
     Tema(luz) { when {
-        bienvenida -> PantallaBienvenida { almacen.bienvenidaVista = true; bienvenida = false }
+        privacidad -> PantallaPrivacidad(remember { cargarPrivacidad(contexto) }) { privacidad = false }
+        bienvenida -> PantallaBienvenida({ privacidad = true }) { almacen.bienvenidaVista = true; bienvenida = false }
         registro -> PantallaRegistro(
             almacen.persona,
             alGuardar = { n, e, z -> almacen.registrarPersona(n, e, z); registro = false },
             alSeguir = { almacen.registroVisto = true; registro = false },
-            alBorrar = if (almacen.persona == null) null else ({ almacen.borrarPersona(); registro = false }),
+            alBorrar = if (almacen.persona == null) null else ({ almacen.borrarPersona(); registro = false }), alPrivacidad = { privacidad = true },
         )
         historia != null -> PantallaHistoria(
             historia, Voz.hablando, Voz.disponible,
@@ -164,7 +166,7 @@ private fun App() {
                 Solapa.HOY -> PantallaHoy(clima, pasos, LocalDate.now(), album.size, avisoPasos, EnPaseo.activo, salir)
                 Solapa.ALBUM -> PantallaAlbum(album, Voz.hablando, Voz.disponible, { escucharTodo(album) }, { Voz.probarOtra(contexto) }) { abierta = it }
                 Solapa.MAPA -> PantallaMapa(EnPaseo.aca, recorridos, if (EnPaseo.activo) EnPaseo.camino else emptyList(), album, barra) { abierta = it }
-                Solapa.PASOS -> PantallaPasos(pasos, LocalDate.now(), if (Registro.activo) ({ registro = true }) else null, avisoPasos, darPermiso, verFuente)
+                Solapa.PASOS -> PantallaPasos(pasos, LocalDate.now(), if (Registro.activo) ({ registro = true }) else null, { privacidad = true }, avisoPasos, darPermiso, verFuente)
             }
         }
     } }

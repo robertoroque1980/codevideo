@@ -19,11 +19,15 @@ fun cargarHistorias(contexto: Context): List<HistoriaLocal> {
             textos(j, "calles"), if (j.has("desde")) j.getInt("desde") else null, if (j.has("hasta")) j.getInt("hasta") else null, textos(j, "zonas"),
             Hallazgo(
                 "local:" + j.getString("id"), Tipo.LOCAL, j.getString("titulo"), j.getString("texto"), j.getString("fuente"),
-                j.getString("enlace"), j.getString("dibujo"), aviso = "Versión de prueba: falta la revisión final de esta historia.",
+                j.getString("enlace"), j.getString("dibujo"), aviso = "Basada en la fuente citada. Todavía no la revisó un historiador local.",
             ),
         )
     }
 }
+
+/** La misma política que se publica en la web: títulos y párrafos. */
+fun cargarPrivacidad(contexto: Context): List<Pair<Boolean, String>> = contexto.assets.open("privacidad.txt").bufferedReader().readLines().filter { it.isNotBlank() }
+    .map { it.startsWith("# ") to it.removePrefix("# ").replace("{CONTACTO}", BuildConfig.CONTACTO.ifEmpty { "el correo que figura en la tienda" }) }
 
 /** Datos cortos para acompañar entre historia e historia. Andan sin conexión. */
 fun cargarCuriosidades(contexto: Context): List<Hallazgo> = JSONArray(contexto.assets.open("curiosidades.json").bufferedReader().use { it.readText() }).let { a ->

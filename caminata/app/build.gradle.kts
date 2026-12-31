@@ -9,11 +9,15 @@ plugins {
 val firebase = Properties().apply {
     rootProject.file("registro/firebase.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
+// La firma con la que se suben las versiones a Google Play tampoco va al repositorio.
+val firma = Properties().apply {
+    rootProject.file("registro/firma.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
 android {
     namespace = "ar.caminata.app"
     compileSdk = 36
     defaultConfig {
-        applicationId = "ar.caminata.app"
+        applicationId = "ar.andares.historias" // Definitivo: en Google Play no se puede cambiar.
         minSdk = 26
         targetSdk = 36
         versionCode = 13
@@ -22,6 +26,11 @@ android {
         buildConfigField("String", "CONTACTO", "\"${firebase.getProperty("contacto", "")}\"")
         buildConfigField("String", "CLAVE", "\"${firebase.getProperty("clave", "")}\"")
     }
+    if (firma.isNotEmpty()) signingConfigs.create("tienda") {
+        storeFile = rootProject.file("registro/andares.jks"); storePassword = firma.getProperty("clave")
+        keyAlias = "andares"; keyPassword = firma.getProperty("clave")
+    }
+    buildTypes { release { signingConfig = signingConfigs.findByName("tienda") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true; buildConfig = true }

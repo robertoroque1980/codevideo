@@ -1,0 +1,22 @@
+# Política de privacidad de Andares: historias al caminar
+Vigente desde el 31 de diciembre de 2026. Responsable: Roberto Roqué, creador de la app. Contacto: {CONTACTO}
+# En pocas palabras
+Sus pasos, recorridos y álbum quedan en su teléfono. No hay publicidad, no vendemos datos y no hace falta registrarse para usar la app.
+# Su ubicación
+Se usa solo mientras hay un paseo en curso, que usted empieza y termina, aunque la pantalla esté apagada. Sirve para saber por qué calle va y contarle lo que hay ahí.
+Para eso, el teléfono consulta por el lugar, con una precisión de unos 11 metros y sin su nombre, a Google (nombre de la calle), Wikipedia (historias) y OpenStreetMap (calles y mapa). Para el clima, consulta a Open-Meteo con la zona aproximada, de unos 11 kilómetros. Como en cualquier página de internet, esos servicios ven la dirección de red del teléfono y aplican sus propias políticas.
+Nosotros no recibimos ni guardamos su ubicación.
+# Sus pasos y movimientos
+La app usa el contador de pasos y el sensor de movimiento. Esos datos se guardan solo en su teléfono.
+# La voz
+Las historias las lee la voz de su teléfono. Según cuál tenga elegida, el texto puede enviarse al proveedor de esa voz, por ejemplo Google, para convertirlo en sonido.
+# El registro, solo si usted acepta
+Si decide registrarse, guardamos su nombre, edad, barrio, el día en que se registró, el último día que usó la app y la versión. Lo ve solamente Roberto Roqué, para saber cuántas personas la usan y mejorarla. Se guarda en Firebase, un servicio de Google, y viaja cifrado. No incluye sus pasos ni por dónde camina.
+# Cuánto tiempo se guarda y cómo borrarlo
+El registro se guarda hasta que usted lo borre. Puede hacerlo en Pasos, Mis datos, Borrar mis datos; o pedirlo por correo al contacto de arriba, aunque ya no tenga la app. Lo que está en el teléfono se borra al desinstalarla.
+# Menores de edad
+La app está pensada para personas adultas y el registro es solo para mayores de 18 años.
+# Salud
+Los consejos de la app son generales. No es un dispositivo médico, no diagnostica ni reemplaza a su médico.
+# Cambios
+Si esta política cambia, publicaremos la nueva versión con su fecha. Si el cambio afecta lo que usted aceptó, se lo preguntaremos de nuevo.

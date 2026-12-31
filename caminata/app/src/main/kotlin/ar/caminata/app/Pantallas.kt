@@ -352,7 +352,7 @@ fun PantallaAlbum(album: List<Hallazgo>, hablando: Boolean, hayVoz: Boolean, alE
     }
 
 @Composable
-fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alMisDatos: (() -> Unit)? = null, avisoPasos: String? = null, alPermiso: (() -> Unit)? = null, alVerFuente: (String) -> Unit) =
+fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alMisDatos: (() -> Unit)? = null, alPrivacidad: () -> Unit = {}, avisoPasos: String? = null, alPermiso: (() -> Unit)? = null, alVerFuente: (String) -> Unit) =
     Column(Modifier.fillMaxSize().statusBarsPadding().desvanece().verticalScroll(rememberScrollState()).padding(Esp.uno, Esp.medio, Esp.uno, Esp.dos), verticalArrangement = Arrangement.spacedBy(Esp.uno)) {
         val luz = LocalLuz.current
         Vidrio(Modifier.fillMaxWidth()) {
@@ -397,6 +397,7 @@ fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alMisDatos: (() -
                 BotonSuave("Ver otro dato") { otro++ }
                 Nota("Son resultados de grupos estudiados, no una promesa para cada persona. No reemplazan a su médico ni a sus remedios.", Modifier.padding(horizontal = Esp.medio))
                 if (alMisDatos != null) BotonSuave("Mis datos", alTocar = alMisDatos)
+                BotonSuave("Política de privacidad", alTocar = alPrivacidad)
                 Firma()
             }
         }
@@ -406,7 +407,7 @@ fun PantallaPasos(porDia: Map<LocalDate, Int>, hoy: LocalDate, alMisDatos: (() -
 private fun Firma() = Nota("Andares, creada por Roberto Roqué", Modifier.padding(horizontal = Esp.medio))
 
 @Composable
-fun PantallaBienvenida(alSeguir: () -> Unit) = Fondo {
+fun PantallaBienvenida(alPrivacidad: () -> Unit = {}, alSeguir: () -> Unit) = Fondo {
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         BoxWithConstraints(Modifier.weight(1f).desvanece()) {
             val cielo = maxHeight * .32f
@@ -421,7 +422,8 @@ fun PantallaBienvenida(alSeguir: () -> Unit) = Fondo {
                             }
                         }
                         T("Si hace mucho que no camina, consulte antes a su médico.")
-                        Nota("Para contarle su barrio, la app consulta a Google, Wikipedia y OpenStreetMap por el lugar donde está. La voz también puede venir de Google por internet. Sus pasos y recorridos quedan solo en este teléfono.")
+                        Nota("Para contarle su barrio, la app consulta a Google, Wikipedia y OpenStreetMap por el lugar donde está. La voz también puede venir de Google por internet. Usa su ubicación solo durante el paseo, aunque la pantalla esté apagada. Sus pasos y recorridos quedan solo en este teléfono.")
+                        BotonSuave("Política de privacidad", alTocar = alPrivacidad)
                         Nota("Andares, creada por Roberto Roqué")
                     }
                 }
@@ -443,9 +445,23 @@ private fun Campo(titulo: String, valor: String, teclas: KeyboardOptions, alCamb
     )
 }
 
+@Composable
+fun PantallaPrivacidad(texto: List<Pair<Boolean, String>>, alVolver: () -> Unit) = Fondo(nitido = false) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.weight(1f).desvanece().verticalScroll(rememberScrollState()).padding(Esp.uno, Esp.medio, Esp.uno, Esp.dos)) {
+            Vidrio(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(Esp.dos), verticalArrangement = Arrangement.spacedBy(Esp.uno)) {
+                    texto.forEachIndexed { i, (titulo, t) -> T(t, if (i == 0) Letra.titulo else Letra.cuerpo, titulo) }
+                }
+            }
+        }
+        Box(Modifier.padding(Esp.uno)) { BotonGrande("Volver", alTocar = alVolver) }
+    }
+}
+
 /** Registro mínimo y optativo. Con `alBorrar`, sirve para corregir o borrar lo ya registrado. */
 @Composable
-fun PantallaRegistro(persona: Persona?, alGuardar: (String, Int, String) -> Unit, alSeguir: () -> Unit, alBorrar: (() -> Unit)? = null) = Fondo(nitido = false) {
+fun PantallaRegistro(persona: Persona?, alGuardar: (String, Int, String) -> Unit, alSeguir: () -> Unit, alBorrar: (() -> Unit)? = null, alPrivacidad: () -> Unit = {}) = Fondo(nitido = false) {
     var nombre by rememberSaveable { mutableStateOf(persona?.nombre ?: "") }
     var edad by rememberSaveable { mutableStateOf(persona?.edad?.toString() ?: "") }
     var zona by rememberSaveable { mutableStateOf(persona?.zona ?: "") }
@@ -464,6 +480,7 @@ fun PantallaRegistro(persona: Persona?, alGuardar: (String, Int, String) -> Unit
                         "Si acepta, Roberto Roqué, creador de Andares, verá su nombre, edad, barrio, el día en que se registró, el último día que la usó y la versión. " +
                             "Es para saber cuántas personas la usan y mejorarla. No se envían sus pasos ni por dónde camina. Puede borrarlo cuando quiera en Pasos, Mis datos." + if (BuildConfig.CONTACTO.isEmpty()) "" else " Consultas: ${BuildConfig.CONTACTO}",
                     )
+                    BotonSuave("Política de privacidad", alTocar = alPrivacidad)
                     if (alBorrar != null) BotonSuave("Borrar mis datos", LocalLuz.current.alerta, alBorrar)
                 }
             }
