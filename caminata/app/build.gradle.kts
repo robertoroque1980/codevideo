@@ -11,13 +11,13 @@ val firebase = Properties().apply {
 }
 android {
     namespace = "ar.caminata.app"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "ar.caminata.app"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 12
-        versionName = "0.11"
+        targetSdk = 36
+        versionCode = 13
+        versionName = "0.12"
         buildConfigField("String", "PROYECTO", "\"${firebase.getProperty("proyecto", "")}\"")
         buildConfigField("String", "CONTACTO", "\"${firebase.getProperty("contacto", "")}\"")
         buildConfigField("String", "CLAVE", "\"${firebase.getProperty("clave", "")}\"")
